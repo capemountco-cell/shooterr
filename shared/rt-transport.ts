@@ -216,7 +216,9 @@ export class RealtimeCtrl {
           topic: roomTopic(code),
           onJoin: () => {
             this.connected = true;
-            this.requestSeat();
+            // reconnected while seated: just remind the TV; otherwise ask for a seat
+            if (this.slot !== null) this.announce();
+            else this.requestSeat();
           },
           onDrop: () => {
             this.connected = false;
@@ -234,9 +236,15 @@ export class RealtimeCtrl {
     // m.t === "ping": the relay measured page<->relay; here we time a TV round trip instead (tick)
   }
 
-  private requestSeat(attempt = 0) {
-    if (attempt === 0) this.nonce = randomId();
+  private lastAnnounce = 0;
+  private announce(fresh = true) {
+    if (fresh) this.nonce = randomId();
+    this.lastAnnounce = performance.now();
     this.ch?.broadcast("join", { nonce: this.nonce, pid: this.pid, name: this.name });
+  }
+
+  private requestSeat(attempt = 0) {
+    this.announce(attempt === 0);
     if (this.joinTimer) clearTimeout(this.joinTimer);
     this.joinTimer = setTimeout(() => {
       if (attempt < 3) return this.requestSeat(attempt + 1);
@@ -254,6 +262,7 @@ export class RealtimeCtrl {
     if (ev === "joined" && p.nonce === this.nonce) {
       if (this.joinTimer) clearTimeout(this.joinTimer);
       if (!p.ok) {
+        if (this.slot !== null) return; // already seated; a re-announce can't lose the seat
         this.ch?.close();
         this.ch = null;
         this.code = "";
@@ -293,8 +302,9 @@ export class RealtimeCtrl {
     if (this.tvUp && performance.now() - this.tvSeen > TV_TIMEOUT_MS) {
       this.tvUp = false;
       this.emit({ t: "tv", up: false });
-      this.requestSeat(); // re-announce so a reloaded TV gets us back
     }
+    // TV quiet (reloading, asleep): keep re-announcing so it seats us again, without giving up
+    if (!this.tvUp && performance.now() - this.lastAnnounce >= 2000) this.announce();
     const id = ++this.pingId;
     this.pings.set(id, performance.now());
     if (this.pings.size > 10) this.pings.delete(this.pings.keys().next().value!);

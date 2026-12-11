@@ -1,0 +1,197 @@
+import Foundation
+import Observation
+import UIKit
+
+/// App state: the room session, the fire button, aim, and persisted settings.
+@MainActor
+@Observable
+final class ControllerModel {
+    // persisted
+    var name: String {
+        didSet { store.name = String(name.prefix(12)) }
+    }
+    var sensitivity: Double {
+        didSet {
+            store.sensitivity = sensitivity
+            motion.sensitivity = sensitivity
+        }
+    }
+
+    // room
+    private(set) var session: RoomSession?
+    var codeInput = ""
+    var joinError: String?
+
+    // pad
+    private(set) var held = false
+    private(set) var aim = AimPoint.zero
+    private(set) var motionOn = false
+
+    @ObservationIgnored private var drag = AimPoint.zero
+    @ObservationIgnored private var seq = 0
+    @ObservationIgnored private var throttle = InputThrottle()
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var lastTick = 0.0
+    @ObservationIgnored private var socket: PhoenixSocket?
+    private let store: Store
+    let motion = MotionAim()
+    let haptics = Haptics()
+    @ObservationIgnored private var lastRole: Role?
+
+    init(store: Store = Store()) {
+        self.store = store
+        name = store.name
+        sensitivity = store.sensitivity
+        motion.sensitivity = store.sensitivity
+        if let last = store.lastRoom, Date().timeIntervalSince(last.at) < 3 * 3600 {
+            codeInput = last.code
+        }
+    }
+
+    var view: CtrlView? { session?.view }
+    var slot: Int? { session?.slot }
+    var isJoined: Bool { session?.isJoined ?? false }
+    var isJoining: Bool {
+        guard let s = session else { return false }
+        return s.status == .connecting || s.status == .seeking
+    }
+
+    var rejoinCode: String? {
+        guard let last = store.lastRoom, Date().timeIntervalSince(last.at) < 3 * 3600 else { return nil }
+        return last.code
+    }
+
+    // MARK: joining
+
+    /// Join from typed text, a scanned QR link or a highrise:// link.
+    @discardableResult
+    func join(_ raw: String) -> Bool {
+        guard let code = RoomCode.parse(raw) else {
+            joinError = "Enter the 4-character code shown on the TV."
+            return false
+        }
+        joinError = nil
+        codeInput = code
+        leave(keepCode: true)
+        let socket = PhoenixSocket(baseURL: Config.supabaseURL, key: Config.supabaseKey, topic: RoomCode.topic(code))
+        let s = RoomSession(code: code, pid: store.pid(for: code), name: name.trimmingCharacters(in: .whitespaces), channel: socket)
+        s.onSeat = { [weak self] code, pid in
+            self?.store.setPid(pid, for: code)
+            self?.store.setLastRoom(code)
+        }
+        s.onBuzz = { [weak self] pattern in self?.haptics.play(pattern) }
+        self.socket = socket
+        session = s
+        s.start()
+        startLoop()
+        motion.start()
+        motionOn = motion.state == .on
+        UIApplication.shared.isIdleTimerDisabled = true
+        return true
+    }
+
+    func leave(keepCode: Bool = false) {
+        release(send: false)
+        session?.close()
+        session = nil
+        socket = nil
+        timer?.invalidate()
+        timer = nil
+        motion.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
+        if !keepCode { store.setLastRoom(nil) }
+    }
+
+    func handle(url: URL) {
+        join(url.absoluteString)
+    }
+
+    // MARK: lobby commands
+
+    func start1v1() { send(.cmd(.start1v1)); haptics.tap() }
+    func startBot(_ d: Difficulty) { send(.cmd(.startBot, difficulty: d)); haptics.tap() }
+    func rematch() { send(.cmd(.rematch)); haptics.tap() }
+    func backToLobby() { send(.cmd(.lobby)); haptics.tap() }
+
+    // MARK: fire button
+
+    func press() {
+        guard !held, isJoined else { return }
+        held = true
+        drag = .zero
+        motion.recenter()
+        haptics.press()
+        sendInput(force: true)
+    }
+
+    func dragged(dx: Double, dy: Double, width: Double) {
+        guard held else { return }
+        drag = Aim.drag(dx: dx, dy: dy, width: width)
+    }
+
+    func release(send: Bool = true) {
+        guard held else { return }
+        held = false
+        if send {
+            if view?.role == .shoot { haptics.fire() }
+            sendInput(force: true) // the TV fires along this final sample's aim
+        }
+        drag = .zero
+        motion.recenter()
+    }
+
+    /// App went to the background: let go of the button, reconnect on return.
+    func scenePhaseChanged(active: Bool) {
+        if !active {
+            release()
+        } else {
+            socket?.kick()
+        }
+    }
+
+    // MARK: loop
+
+    private func startLoop() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.frame() }
+        }
+    }
+
+    private func frame() {
+        guard let s = session else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastTick > 0.25 {
+            lastTick = now
+            s.tick()
+            if case let .failed(f) = s.status {
+                joinError = f == .full ? "That room already has two players." : "No room \u{201C}\(s.code)\u{201D}. Check the code on the TV."
+                leave(keepCode: false)
+                return
+            }
+        }
+        let role = s.view?.role
+        if role != lastRole {
+            if role == .wait && held { release() }
+            lastRole = role
+        }
+        motionOn = motion.state == .on
+        let a = Aim.combine(motion.offset, drag)
+        if a != aim { aim = a }
+        if s.isJoined && s.connected { sendInput(force: false) }
+    }
+
+    private func sendInput(force: Bool) {
+        guard let s = session, s.isJoined else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let a = Aim.combine(motion.offset, drag)
+        aim = a
+        guard throttle.shouldSend(held: held, aim: a, now: now, force: force) else { return }
+        seq += 1
+        s.send(.input(seq: seq, held: held, x: a.x, y: a.y, ct: now * 1000))
+    }
+
+    private func send(_ m: CtrlMsg) {
+        session?.send(m)
+    }
+}

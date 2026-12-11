@@ -1,0 +1,7 @@
+HighriseRemote.xcodeproj/
+HighriseRemote/Info.plist
+build/
+Payload/
+*.ipa
+*.xcresult
+*.log
