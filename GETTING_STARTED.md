@@ -1,5 +1,17 @@
 # Getting started: play Highrise Holdout tonight
 
+## The easy way: just open the website
+
+Once the Lovable site is published:
+
+1. On the TV or laptop, open **https://shooterr.lovable.app/tv/** (full screen with F11).
+2. Each player scans the QR code with their phone camera (or opens **shooterr.lovable.app/play** and types the 4-letter code).
+3. P1 picks **1v1** or **Bot** on their phone. That's it: nothing to install, no computer to leave running.
+
+**iPhone players** can use the native app instead of the web page: better gyro aim, real vibration, and a built-in QR scanner. Install it with Sideloadly (see "iPhone app" at the end).
+
+The rest of this guide is for running the game from your own computer on home Wi-Fi (works without internet, and is how you test changes).
+
 ## What you need
 
 - **A screen for the game:** a smart TV with a web browser, or a laptop plugged into the TV (HDMI, AirPlay or a Chrome tab cast). A laptop on its own works too.
@@ -63,9 +75,21 @@ No phones handy? On the TV computer: **Space** (hold) + mouse plays P1, **K** pe
 
 ## Putting it online (so you just visit a website)
 
-Right now the game only runs from your computer. Two pieces are needed to make it a "just open a link" game:
+The online version needs no server: phones and TV talk through Supabase Realtime (your *fillsign* project). To update the website after changing the game:
 
-1. **The two web pages** (TV screen and phone controller): free static hosting.
-2. **A tiny relay server** that passes button presses from phones to the TV: always-on hosting (Fly.io or Railway, a few dollars a month or free tier), *or* a real-time service such as Lovable Cloud (Supabase) in its place.
+```sh
+npm run game:publish
+```
 
-The README's **Deploy** section has the exact steps. Once it's done, the TV just opens the site and phones scan the QR code, with no terminal and no warnings.
+then commit and publish the Lovable project. The README's **Deploy** section has details and a self-hosted alternative.
+
+## iPhone app (Sideloadly)
+
+1. Download `HighriseRemote.ipa` (from the GitHub Actions run of the **iOS controller** workflow, artifact *HighriseRemote-ipa*; unzip the download to get the `.ipa`).
+2. Install **Sideloadly** on a Mac or Windows PC (<https://sideloadly.io>). On Windows also install iTunes and iCloud from Apple's website (not the Microsoft Store).
+3. Plug the iPhone in with a cable, unlock it and tap **Trust**.
+4. Drag the `.ipa` into Sideloadly, enter your Apple ID, press **Start**. Enter the 2-factor code if asked.
+5. On the iPhone: **Settings → General → VPN & Device Management →** your Apple ID → **Trust**. On iOS 16+ also turn on **Settings → Privacy & Security → Developer Mode** and restart.
+6. Open **Highrise**, tap **Scan TV code**, point at the TV.
+
+With a free Apple ID the app stops opening after 7 days; reinstall it with Sideloadly (your settings are kept).

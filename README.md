@@ -1,6 +1,8 @@
 # Highrise Holdout
 
-A couch multiplayer peek-shooter. The game runs in a browser on the TV or a desktop, and players use their phones as controllers by scanning a QR code. Nothing to install.
+A couch multiplayer peek-shooter. The game runs in a browser on the TV or a desktop, and players use their phones as controllers by scanning a QR code. Nothing to install (an optional native iPhone controller is in `ios/`).
+
+**Online:** TV at `https://shooterr.lovable.app/tv/`, phones at `https://shooterr.lovable.app/play/` (once the Lovable site is published from this branch).
 
 Two players crouch behind concrete-block barriers on a rooftop construction site and take turns:
 
@@ -14,9 +16,11 @@ Modes: **1v1** (two phones, one TV) and **1 player vs bot** (UNIT-7, Easy / Norm
 ```
 tv/          Three.js game: authoritative game state, rendering, HUD, bot (Vite + TS)
 controller/  phone controller: vanilla TS, mobile-first (Vite + TS)
-server/      thin WebSocket relay: rooms, 4-char codes, join, forwarding, reconnect (Node + ws)
-shared/      wire protocol + reconnecting client shared by all three
-scripts/     dev runner, OpenAI art generator
+server/      thin WebSocket relay for local/LAN play: rooms, 4-char codes, join, forwarding, reconnect (Node + ws)
+shared/      wire protocol, ws relay client, Supabase Realtime transport (online play)
+ios/         native iPhone controller (SwiftUI, XcodeGen) + its unit tests
+public/tv, public/play   built TV and phone pages served by the Lovable site (npm run game:publish)
+scripts/     dev runner, web publisher, OpenAI art generator
 ```
 
 > The repo root is also a Lovable app (TanStack Start, `src/`). The game lives in the folders above and doesn't touch it. The `game*` npm scripts are the only shared files.
@@ -65,7 +69,19 @@ npm run game:test      # relay end-to-end test: host, join, relay both ways, ful
 npm --prefix tv run typecheck && npm --prefix controller run typecheck
 ```
 
+The iOS app's unit tests run in GitHub Actions (`.github/workflows/ios.yml`, macOS runner).
+
+## iPhone app (optional)
+
+`ios/` is a native SwiftUI controller (iOS 17+) that joins the same rooms as the web page: camera QR scan or typed code, 100 Hz CoreMotion gyro aim (no Safari permission prompt), Core Haptics for hits and shots (Safari on iPhone can't vibrate), and it remembers your name, sensitivity and seat.
+
+- Build: the **iOS controller** workflow generates the Xcode project with XcodeGen, runs the unit tests on a simulator, builds an **unsigned Release `.ipa`** and uploads it as the `HighriseRemote-ipa` artifact.
+- Install: sideload the `.ipa` with [Sideloadly](https://sideloadly.io) using your Apple ID (free accounts re-sign every 7 days).
+- On a Mac: `brew install xcodegen && cd ios && xcodegen generate && open HighriseRemote.xcodeproj`.
+
 ## How it fits together
+
+- **Two transports, same messages.** Online (the hosted `/tv/` and `/play/` pages and the iOS app) everything goes over a **Supabase Realtime broadcast channel** per room (`hh-room-<CODE>`, project *fillsign*), so there is no server to run. The TV hands out seats itself; phones announce with `join`, the TV answers `joined`, then `c` (phone → TV) and `v` (TV → phones) carry the same payloads as the relay. Locally, `npm run game` keeps the Node relay (works offline on a LAN); add `?transport=rt` to the TV URL to test the Supabase path in dev. Details: `shared/rt-transport.ts`. Nothing is stored in the database; only the public publishable key ships in the clients.
 
 - **Relay (`server/`)** knows only envelopes. The TV sends `host` and gets a 4-character code (no `0/O/1/I`). Phones send `join`. After that it forwards `controller → TV` (tagged with the slot) and `TV → controller`. Phones get a `pid` stored in `localStorage`, so a reload or dropped Wi-Fi takes back the same seat (held for 20 s). The TV gets a token stored in `sessionStorage`, so reloading the TV keeps the room. An abandoned room expires 2 minutes after the TV leaves. A heartbeat cleans up dead sockets.
 - **TV (`tv/`)** is authoritative. It runs the turn state machine, raycast hit detection against the real exposed pose and the surviving cover blocks, damage, rounds and the bot. It pushes a compact view to each phone (role, HP, ammo, timer, banner) and haptic patterns. If a phone drops mid-match, the game pauses until it reconnects.
@@ -91,6 +107,16 @@ OPENAI_API_KEY=sk-... npm run game:art -- --only=keyart,sprite-a-aim-front
 Options: `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY` (`low|medium|high`). Sprites and the logo are drawn on flat magenta. `scripts/post-art.py` (Python + Pillow + numpy) keys that out, crops, resizes and writes `sprites.json`. Behind an HTTP proxy, add `NODE_USE_ENV_PROXY=1`. All prompts are in `scripts/gen-art.mjs` and describe original characters (Rivet, Magpie, UNIT-7) and branding. If any sprite is missing, the game falls back to the primitive characters.
 
 ## Deploy
+
+### On the Lovable site (recommended: no server)
+
+```sh
+npm run game:publish   # builds tv → public/tv/ and controller → public/play/ (Supabase transport)
+```
+
+Commit `public/tv` and `public/play`, then publish the Lovable project. The TV opens `https://<site>/tv/`, and its QR code points phones at `https://<site>/play/?c=CODE`.
+
+### Self-hosted, with the Node relay
 
 You deploy three things: the relay (always on), and the TV and controller as static sites.
 
@@ -126,7 +152,9 @@ VITE_RELAY_URL=wss://<relay-host> npm --prefix controller run build
 
 Done for v0: relay with room codes and reconnect, phone input on the TV, peek/shoot loop, turns, HP, headshots, destructible cover, bait bonus, best of 5, a bot with 3 difficulties, HUD with scope view, haptics, synthesized SFX, latency overlay, generated art.
 
-Not yet: frame-by-frame animation (peeks use 3 painted frames plus procedural motion), more maps, an iOS haptic workaround, a spectator view for a third phone, persistent stats.
+Since then: online play over Supabase Realtime, hosting on the Lovable site at `/tv/` and `/play/`, a native iPhone controller.
+
+Not yet: frame-by-frame animation (peeks use 3 painted frames plus procedural motion), more maps, a spectator view for a third phone, persistent stats, App Store / TestFlight distribution.
 
 ---
 
