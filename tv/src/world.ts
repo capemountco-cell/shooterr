@@ -75,7 +75,7 @@ function addSkyline(scene: THREE.Scene) {
   cyl.position.y = 20; // the painting's horizon (1/3 up) lands at roof level
   scene.add(cyl);
   new THREE.TextureLoader().load(
-    "/art/skyline.webp",
+    `${import.meta.env.BASE_URL}art/skyline.webp`,
     (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.MirroredRepeatWrapping;

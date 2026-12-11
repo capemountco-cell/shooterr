@@ -19,7 +19,7 @@ function loadTex(name: string): Promise<THREE.Texture | null> {
   if (!p) {
     p = new Promise((res) =>
       loader.load(
-        `/art/${name}.webp`,
+        `${import.meta.env.BASE_URL}art/${name}.webp`,
         (t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.wrapS = t.wrapT = THREE.RepeatWrapping;

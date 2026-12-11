@@ -18,7 +18,7 @@ interface Meta {
 
 let manifest: Promise<Record<string, Meta> | null> | null = null;
 function loadManifest() {
-  manifest ??= fetch("/art/sprites.json")
+  manifest ??= fetch(`${import.meta.env.BASE_URL}art/sprites.json`)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
   return manifest;
@@ -77,7 +77,7 @@ export class SpriteRig {
         const meta = m[id];
         if (!meta) return reject(new Error(`no ${id}`));
         loader.load(
-          `/art/${id}.webp`,
+          `${import.meta.env.BASE_URL}art/${id}.webp`,
           (tex) => {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = 4;

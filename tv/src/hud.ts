@@ -15,12 +15,12 @@ export class Hud {
     $("hud").classList.toggle("on", !on);
   }
 
-  async setCode(code: string, controllerOrigin: string) {
+  async setCode(code: string, controllerOrigin: string, extra = "") {
     if (code === this.lastCode) return;
     this.lastCode = code;
     $("code").textContent = code || "····";
     if (!code) return;
-    const url = `${controllerOrigin.replace(/\/$/, "")}/?c=${code}`;
+    const url = `${controllerOrigin.replace(/\/$/, "")}/?c=${code}${extra}`;
     $("join-url").textContent = url;
     await QRCode.toCanvas($("qr") as HTMLCanvasElement, url, { margin: 1, width: 360, color: { dark: "#111111", light: "#ffffff" } });
   }

@@ -17,7 +17,8 @@
     "game:install": "npm --prefix server install && npm --prefix tv install && npm --prefix controller install",
     "game:build": "npm --prefix tv run build && npm --prefix controller run build",
     "game:test": "npm --prefix server test",
-    "game:art": "node scripts/gen-art.mjs"
+    "game:art": "node scripts/gen-art.mjs",
+    "game:publish": "node scripts/publish-web.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",

@@ -109,11 +109,11 @@ export class Game {
     this.difficulty = difficulty;
     this.world.setOpponentLook(mode === "bot" ? "unit7" : "magpie");
     const [a, b] = this.players;
-    Object.assign(a, { name: names[0] || "RIVET", color: "#ff8a1f", portrait: "/art/portrait-a.webp", isBot: false, rounds: 0 });
+    Object.assign(a, { name: names[0] || "RIVET", color: "#ff8a1f", portrait: `${import.meta.env.BASE_URL}art/portrait-a.webp`, isBot: false, rounds: 0 });
     Object.assign(b, {
       name: mode === "bot" ? `UNIT-7 · ${["EASY", "NORMAL", "HARD"][difficulty]}` : names[1] || "MAGPIE",
       color: mode === "bot" ? "#38e2ff" : "#2fd0e8",
-      portrait: mode === "bot" ? "/art/portrait-bot.webp" : "/art/portrait-b.webp",
+      portrait: mode === "bot" ? `${import.meta.env.BASE_URL}art/portrait-bot.webp` : `${import.meta.env.BASE_URL}art/portrait-b.webp`,
       isBot: mode === "bot",
       rounds: 0,
     });

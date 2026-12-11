@@ -33,8 +33,13 @@ const net = new TvNet();
 const hud = new Hud();
 const debug = new DebugOverlay();
 
+// Hosted: the phone page lives at /play/ on the same site. Dev: the controller's own Vite server.
 const controllerOrigin =
-  params.get("ctrl") ?? import.meta.env["VITE_CONTROLLER_URL"] ?? (import.meta.env.DEV ? __DEV_CONTROLLER_ORIGIN__ : location.origin);
+  params.get("ctrl") ??
+  import.meta.env["VITE_CONTROLLER_URL"] ??
+  (import.meta.env.DEV ? __DEV_CONTROLLER_ORIGIN__ : `${location.origin}/play`);
+// pass an explicit ?transport= on to the phones so both ends talk over the same thing
+const joinExtra = params.get("transport") ? `&transport=${params.get("transport")}` : "";
 
 // ---------- who controls whom ----------
 // padFor[player] = which phone slot drives that player (null = bot or keyboard only)
@@ -347,11 +352,11 @@ function frame(now: number) {
 
   if (game.inMatch) hud.update(game, focusSlot());
   else {
-    void hud.setCode(net.code, controllerOrigin);
+    void hud.setCode(net.code, controllerOrigin, joinExtra);
     hud.lobbySlots(
       net.pads.map((p) => ({ connected: p.connected, name: p.name })),
       DIFF_NAMES[difficulty]!,
-      net.connected ? `relay connected · room ${net.code}` : "connecting to relay…",
+      net.connected ? `${net.transport === "supabase" ? "online" : "relay connected"} · room ${net.code}` : "connecting…",
     );
   }
   pushViews();

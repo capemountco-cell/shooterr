@@ -1,5 +1,6 @@
 import "./style.css";
 import { RelayClient, relayUrl } from "../../shared/relay-client.ts";
+import { RealtimeCtrl, useRealtime } from "../../shared/rt-transport.ts";
 import type { CtrlMsg, CtrlToServer, CtrlView, ServerToCtrl, Slot } from "../../shared/protocol.ts";
 import { MotionAim } from "./motion.ts";
 
@@ -20,7 +21,8 @@ const motion = new MotionAim();
 motion.sensitivity = Number(localStorage.getItem("hh:sens") ?? "1");
 
 // ---------- network ----------
-const net = new RelayClient<CtrlToServer, ServerToCtrl>(relayUrl(), {
+const RT = useRealtime();
+const handlers = {
   onOpen: () => {
     if (code) join();
     render();
@@ -30,7 +32,12 @@ const net = new RelayClient<CtrlToServer, ServerToCtrl>(relayUrl(), {
     tvUp = false;
     render();
   },
-});
+};
+const net: { send(m: CtrlToServer): void; connected: boolean; rtt: number } = RT
+  ? new RealtimeCtrl(handlers)
+  : new RelayClient<CtrlToServer, ServerToCtrl>(relayUrl(), handlers);
+// Realtime is metered per message: cap aim updates at ~30 Hz there (the relay takes every frame).
+const MIN_INPUT_GAP = RT ? 33 : 0;
 
 function join() {
   if (!code) return;
@@ -106,6 +113,7 @@ function sendInput(force = false) {
   const changed = h !== lastSent.h || Math.abs(aim.x - lastSent.x) > 0.002 || Math.abs(aim.y - lastSent.y) > 0.002;
   // keepalive every 500 ms so the TV can show input rate/latency even when idle
   if (!force && !changed && now - lastSent.at < 500) return;
+  if (!force && now - lastSent.at < MIN_INPUT_GAP) return;
   const x = Math.round(aim.x * 1000) / 1000;
   const y = Math.round(aim.y * 1000) / 1000;
   sendC({ k: "in", s: ++seq, h, x, y, ct: now });
@@ -219,7 +227,7 @@ function render() {
     $("me-name").textContent = v?.name ?? `P${slot + 1}`;
     $("me-sub").textContent = tvUp ? `Player ${slot + 1} · connected` : "TV disconnected…";
     const portrait = $<HTMLImageElement>("me-portrait");
-    const src = `/art/portrait-${slot === 0 ? "a" : "b"}.webp`;
+    const src = `${import.meta.env.BASE_URL}art/portrait-${slot === 0 ? "a" : "b"}.webp`;
     if (!portrait.src.endsWith(src)) portrait.src = src;
     const host = v?.host ?? slot === 0;
     $("host-controls").style.display = host ? "flex" : "none";

@@ -1,4 +1,5 @@
 import { RelayClient, relayUrl } from "../../shared/relay-client.ts";
+import { RealtimeTv, useRealtime } from "../../shared/rt-transport.ts";
 import type { CtrlMsg, ServerToTv, Slot, TvMsg, TvToServer } from "../../shared/protocol.ts";
 
 /** Latest input state + latency stats for one phone. */
@@ -62,22 +63,25 @@ export class TvNet {
   onCmd?: (slot: Slot, m: Extract<CtrlMsg, { k: "cmd" }>) => void;
   onInput?: (slot: Slot) => void;
   onPeer?: (slot: Slot, up: boolean) => void;
-  private client: RelayClient<TvToServer, ServerToTv>;
+  private client: { send(m: TvToServer): void; connected: boolean; rtt: number };
+  readonly transport = useRealtime() ? "supabase" : "relay";
   private pingId = 0;
   private pings = new Map<number, number>();
 
   constructor() {
-    this.client = new RelayClient<TvToServer, ServerToTv>(relayUrl(), {
+    const handlers = {
       onOpen: () => {
-        const saved = sessionStorage.getItem("hh:tv");
+        const saved = sessionStorage.getItem(`hh:tv:${this.transport}`);
         const resume = saved ? (JSON.parse(saved) as { code: string; token: string }) : undefined;
         this.client.send({ t: "host", resume });
       },
-      onMessage: (m) => this.onMessage(m),
+      onMessage: (m: ServerToTv) => this.onMessage(m),
       onClose: () => {
         for (const p of this.pads) p.connected = false;
       },
-    });
+    };
+    this.client =
+      this.transport === "supabase" ? new RealtimeTv(handlers) : new RelayClient<TvToServer, ServerToTv>(relayUrl(), handlers);
     setInterval(() => this.pingPads(), 1000);
     setInterval(() => {
       for (const p of this.pads) {
@@ -98,7 +102,7 @@ export class TvNet {
     switch (m.t) {
       case "hosted":
         this.code = m.code;
-        sessionStorage.setItem("hh:tv", JSON.stringify({ code: m.code, token: m.token }));
+        sessionStorage.setItem(`hh:tv:${this.transport}`, JSON.stringify({ code: m.code, token: m.token }));
         for (const p of this.pads) p.connected = false;
         for (const p of m.players) {
           this.pads[p.slot].connected = p.up;
