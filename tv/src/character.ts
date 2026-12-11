@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SpriteRig, type SpriteKey } from "./sprite.ts";
 
 // Low-poly character built from primitives. One "exposure" scalar drives the pose:
 // 0 = crouched fully behind cover, 1 = standing up and aiming over it.
@@ -38,11 +39,16 @@ export class Character {
   private flinchT = 0;
   private deadT = -1;
   exposure = 0;
+  kind = "";
+  readonly sprite: SpriteRig;
+  private rigHidden = false;
 
   constructor(
     p: Palette,
     readonly facing: 1 | -1,
+    spriteKey: SpriteKey,
   ) {
+    this.sprite = new SpriteRig(spriteKey);
     const skin = mat(p.skin),
       top = mat(p.top),
       accent = mat(p.accent),
@@ -158,6 +164,21 @@ export class Character {
       const f = this.flashT / 0.18;
       for (const m of this.flashMats) m.emissive.setRGB(f, f * 0.25, f * 0.2);
     }
+  }
+
+  /** Billboard the painted sprite toward the camera. Call after the camera moves. */
+  syncSprite(camera: THREE.Camera, t: number) {
+    const s = this.sprite;
+    if (s.ready && !this.rigHidden) {
+      // the primitive rig stays as an invisible hitbox (material.visible=false still raycasts)
+      this.rigHidden = true;
+      this.root.traverse((o) => {
+        if (o instanceof THREE.Mesh) (o.material as THREE.Material).visible = false;
+      });
+    }
+    s.pivot.visible = s.shadowMesh.visible = this.root.visible;
+    const dead = this.deadT >= 0 ? 1 - (1 - this.deadT) ** 3 : 0;
+    s.update(camera, this.root.position, this.facing, this.exposure, dead, this.flashT / 0.18, t);
   }
 
   hit() {

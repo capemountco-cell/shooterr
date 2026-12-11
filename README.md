@@ -68,19 +68,25 @@ npm --prefix tv run typecheck && npm --prefix controller run typecheck
 - **Relay (`server/`)** knows only envelopes. The TV sends `host` and gets a 4-character code (no `0/O/1/I`). Phones send `join`. After that it forwards `controller → TV` (tagged with the slot) and `TV → controller`. Phones get a `pid` stored in `localStorage`, so a reload or dropped Wi-Fi takes back the same seat (held for 20 s). The TV gets a token stored in `sessionStorage`, so reloading the TV keeps the room. An abandoned room expires 2 minutes after the TV leaves. A heartbeat cleans up dead sockets.
 - **TV (`tv/`)** is authoritative. It runs the turn state machine, raycast hit detection against the real exposed pose and the surviving cover blocks, damage, rounds and the bot. It pushes a compact view to each phone (role, HP, ammo, timer, banner) and haptic patterns. If a phone drops mid-match, the game pauses until it reconnects.
 - **Controller (`controller/`)** sends `{held, aimX, aimY}` on every change, plus a 2 Hz keepalive. Gyro aim integrates `devicemotion.rotationRate`, projected onto world up/right using `deviceorientation`. This avoids the gimbal lock you get when reading Euler angles from a phone held upright. Aim recentres on each press. Vibrates on fire and hit where `navigator.vibrate` exists (Android; iOS Safari doesn't support it).
-- **Performance:** flat-shaded Lambert materials, no shadows, static scenery merged per colour into about 70 draw calls, about 6k triangles per frame (budget 50k), instanced city and debris.
+- **Performance:** cel-shaded toon materials, no shadows, static scenery merged per material plus one merged outline shell (about 70 draw calls), under 10k triangles per frame (budget 50k), billboard sprites, instanced debris and sparks.
 
 ## Art (OpenAI)
 
-The logo, character portraits, bot portrait, skyline panorama and icon in `tv/public/art` and `controller/public/art` come from the OpenAI Images API (`gpt-image-2`). They're committed, so nobody needs a key to play. The 3D scene itself is code-built primitives. To regenerate:
+All 2D art comes from the OpenAI Images API (`gpt-image-2`) and is committed, so nobody needs a key to play. The style is painted comic-book illustration: ink outlines, cel shading, warm sunny colour.
+
+- **UI:** logo, icon, character portraits, lobby key art, skyline panorama.
+- **Character sprites:** 4 poses per character (crouch/aim × front/back). Each pose is generated through the edits endpoint with that character's portrait as a reference image, so all the poses are the same person or robot. In game they're billboards over an invisible low-poly rig that still does hit detection. `sprites.json` records where each painted head sits, so headshots line up with the art.
+- **Textures:** cinderblock, roof concrete, barrel, container, crate. The 3D scene uses them with cel-shaded toon materials and one merged ink-outline shell.
+
+To regenerate:
 
 ```sh
 OPENAI_API_KEY=sk-... npm run game:art              # only missing images
-OPENAI_API_KEY=sk-... npm run game:art -- --force   # everything
-OPENAI_API_KEY=sk-... npm run game:art -- --only=logo,portrait-a
+OPENAI_API_KEY=sk-... npm run game:art -- --force   # everything (~24 images, a few minutes)
+OPENAI_API_KEY=sk-... npm run game:art -- --only=keyart,sprite-a-aim-front
 ```
 
-Options: `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY` (`low|medium|high`). Post-processing (`scripts/post-art.py`, needs Python + Pillow) keys the logo's magenta backdrop to transparency and shrinks portraits and the icon. Behind an HTTP proxy, add `NODE_USE_ENV_PROXY=1`. All prompts are in `scripts/gen-art.mjs` and describe original characters (Rivet, Magpie, UNIT-7) and branding.
+Options: `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY` (`low|medium|high`). Sprites and the logo are drawn on flat magenta. `scripts/post-art.py` (Python + Pillow + numpy) keys that out, crops, resizes and writes `sprites.json`. Behind an HTTP proxy, add `NODE_USE_ENV_PROXY=1`. All prompts are in `scripts/gen-art.mjs` and describe original characters (Rivet, Magpie, UNIT-7) and branding. If any sprite is missing, the game falls back to the primitive characters.
 
 ## Deploy
 
@@ -118,7 +124,7 @@ VITE_RELAY_URL=wss://<relay-host> npm --prefix controller run build
 
 Done for v0: relay with room codes and reconnect, phone input on the TV, peek/shoot loop, turns, HP, headshots, destructible cover, bait bonus, best of 5, a bot with 3 difficulties, HUD with scope view, haptics, synthesized SFX, latency overlay, generated art.
 
-Not yet: real character rigs and animation (characters are posed primitives), more maps, an iOS haptic workaround, a spectator view for a third phone, persistent stats.
+Not yet: animated sprites (poses swap instead of animating), more maps, an iOS haptic workaround, a spectator view for a third phone, persistent stats.
 
 ---
 

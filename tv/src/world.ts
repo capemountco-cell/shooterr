@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Character, PALETTES } from "./character.ts";
 import { Cover } from "./cover.ts";
+import { toon, outlineMaterial } from "./look.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // Rooftop construction site. Everything is flat-shaded primitives; no shadows.
@@ -8,7 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 export const CHAR_Z = 9.6; // players stand at z = ∓CHAR_Z
 export const COVER_Z = 8.95;
 
-const lam = (c: number) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+const lam = (c: number) => toon(c);
 
 export interface World {
   scene: THREE.Scene;
@@ -23,13 +24,12 @@ export function buildWorld(): World {
   scene.background = sky;
   scene.fog = new THREE.Fog(0xb9d7ea, 45, 200);
 
-  scene.add(new THREE.HemisphereLight(0xdff1ff, 0x6b6258, 1.6));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 1.8);
+  scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x8a7458, 1.5));
+  const sun = new THREE.DirectionalLight(0xffe7bf, 2.2);
   sun.position.set(18, 30, 10);
   scene.add(sun);
 
   addSkyline(scene);
-  addCity(scene);
   // static set dressing is built as plain meshes, then merged per colour into a
   // handful of draw calls (≈190 -> ≈30), which matters on smart-TV GPUs
   const set = new THREE.Group();
@@ -43,10 +43,10 @@ export function buildWorld(): World {
   covers[1].group.rotation.y = Math.PI;
   scene.add(covers[0].group, covers[1].group);
 
-  const chars: [Character, Character] = [new Character(PALETTES.rivet, 1), new Character(PALETTES.magpie, -1)];
+  const chars: [Character, Character] = [new Character(PALETTES.rivet, 1, "a"), new Character(PALETTES.magpie, -1, "b")];
   chars[0].root.position.set(0, 0, -CHAR_Z);
   chars[1].root.position.set(0, 0, CHAR_Z);
-  scene.add(chars[0].root, chars[1].root);
+  for (const c of chars) scene.add(c.root, c.sprite.pivot, c.sprite.shadowMesh);
 
   const world: World = {
     scene,
@@ -54,10 +54,13 @@ export function buildWorld(): World {
     chars,
     setOpponentLook(kind) {
       const old = world.chars[1];
-      const fresh = new Character(PALETTES[kind], -1);
+      if (old.kind === kind) return;
+      const fresh = new Character(PALETTES[kind], -1, kind === "unit7" ? "bot" : "b");
+      fresh.kind = kind;
       fresh.root.position.copy(old.root.position);
       scene.remove(old.root);
-      scene.add(fresh.root);
+      old.sprite.dispose(scene);
+      scene.add(fresh.root, fresh.sprite.pivot, fresh.sprite.shadowMesh);
       world.chars[1] = fresh;
     },
   };
@@ -69,7 +72,7 @@ function addSkyline(scene: THREE.Scene) {
   const geo = new THREE.CylinderGeometry(190, 190, 120, 32, 1, true);
   const matl = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, fog: false });
   const cyl = new THREE.Mesh(geo, matl);
-  cyl.position.y = 38;
+  cyl.position.y = 20; // the painting's horizon (1/3 up) lands at roof level
   scene.add(cyl);
   new THREE.TextureLoader().load(
     "/art/skyline.webp",
@@ -88,7 +91,11 @@ function addSkyline(scene: THREE.Scene) {
 function addRoof(scene: THREE.Object3D) {
   const slab = new THREE.Mesh(new THREE.BoxGeometry(18, 1, 36), lam(0x9a9a96));
   slab.position.y = -0.5;
-  scene.add(slab);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 36), toon(0xa29f98, "tex-roof", { repeat: [4, 8] }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.002;
+  floor.userData["noOutline"] = true;
+  scene.add(slab, floor);
   // building body below the roof, so the edge reads as a drop
   const body = new THREE.Mesh(new THREE.BoxGeometry(18, 60, 36), lam(0x6d6f73));
   body.position.y = -31;
@@ -131,37 +138,6 @@ function addRoof(scene: THREE.Object3D) {
     beam.position.set(0, 3.2, z);
     scene.add(beam);
   }
-}
-
-function addCity(scene: THREE.Scene) {
-  const rnd = mulberry32(7);
-  const count = 90;
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-  geo.translate(0, 0.5, 0);
-  const mesh = new THREE.InstancedMesh(geo, lam(0xffffff), count);
-  const m = new THREE.Matrix4();
-  const palette = [0xc9d4de, 0xa9b8c6, 0xdcd6cc, 0x8ea2b5, 0xb8c2c9, 0xe6e1d6];
-  const c = new THREE.Color();
-  let i = 0;
-  while (i < count) {
-    const a = rnd() * Math.PI * 2;
-    const r = 40 + rnd() * 120;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (Math.abs(x) < 14 && Math.abs(z) < 24) continue;
-    const w = 6 + rnd() * 10;
-    // most neighbours sit below our roof (y=0) so we read as being up high
-    const h = -22 + rnd() * (r > 100 ? 55 : 26);
-    m.compose(
-      new THREE.Vector3(x, -60, z),
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI),
-      new THREE.Vector3(w, h + 60, 6 + rnd() * 10),
-    );
-    mesh.setMatrixAt(i, m);
-    mesh.setColorAt(i, c.setHex(palette[Math.floor(rnd() * palette.length)]!));
-    i++;
-  }
-  scene.add(mesh);
 }
 
 function addCrane(scene: THREE.Object3D, base: THREE.Vector3, yaw: number) {
@@ -214,7 +190,7 @@ function addCrane(scene: THREE.Object3D, base: THREE.Vector3, yaw: number) {
 
 function addProps(scene: THREE.Object3D) {
   const barrelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.92, 10);
-  const barrelMat = lam(0xf3c623);
+  const barrelMat = toon(0xf3c623, "tex-barrel");
   const ringMat = lam(0xc99a10);
   const barrel = (x: number, z: number, yy = 0) => {
     const b = new THREE.Mesh(barrelGeo, barrelMat);
@@ -248,13 +224,13 @@ function addProps(scene: THREE.Object3D) {
     }
   }
   // site container + generator midfield (off the firing line)
-  const container = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 5.5), lam(0x2f7d6d));
+  const container = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 5.5), toon(0x2f7d6d, "tex-container"));
   container.position.set(6.6, 1.2, 1.5);
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2, 1.2), lam(0x246152));
   door.position.set(5.38, 1.1, 1.5);
   const gen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 0.9), lam(0xd6402f));
   gen.position.set(-6.4, 0.5, -1);
-  const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), lam(0xb88a4f));
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), toon(0xb88a4f, "tex-crate"));
   crate.position.set(-6.2, 0.55, 1.4);
   crate.rotation.y = 0.4;
   const cone = (x: number, z: number) => {
@@ -274,28 +250,34 @@ function mergeStatic(group: THREE.Group): THREE.Group {
   group.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
     const m = o.material as THREE.MeshLambertMaterial;
-    const key = `${m.type}:${m.color.getHexString()}:${m.flatShading}`;
+    const key = (m.userData["key"] as string | undefined) ?? `${m.type}:${m.color.getHexString()}`;
     let b = buckets.get(key);
     if (!b) buckets.set(key, (b = { mat: m, geos: [] }));
     const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+    // skip flat decals and hair-thin parts (rebar, cables) when inking
+    const thin = o.geometry instanceof THREE.CylinderGeometry && (o.geometry.parameters.radiusTop ?? 1) < 0.05;
+    g.userData["noOutline"] = !!o.userData["noOutline"] || o.geometry instanceof THREE.PlaneGeometry || thin;
     for (const name of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(name)) g.deleteAttribute(name);
     b.geos.push(g);
   });
   const out = new THREE.Group();
+  const inked: THREE.BufferGeometry[] = [];
   for (const { mat, geos } of buckets.values()) {
     const merged = mergeGeometries(geos, false);
     if (merged) out.add(new THREE.Mesh(merged, mat));
-    for (const g of geos) g.dispose();
   }
+  for (const b of buckets.values()) for (const g of b.geos) if (!g.userData["noOutline"]) inked.push(g);
+  // one merged ink-outline shell for all static scenery: a single extra draw call
+  const shell = mergeGeometries(
+    inked.map((g) => {
+      const c = new THREE.BufferGeometry();
+      c.setAttribute("position", g.getAttribute("position"));
+      c.setAttribute("normal", g.getAttribute("normal"));
+      return c;
+    }),
+    false,
+  );
+  if (shell) out.add(new THREE.Mesh(shell, outlineMaterial));
+  for (const b of buckets.values()) for (const g of b.geos) g.dispose();
   return out;
-}
-
-function mulberry32(a: number) {
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

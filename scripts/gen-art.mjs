@@ -1,22 +1,26 @@
 #!/usr/bin/env node
-// Generates the game's 2D art (logo, portraits, skyline, icon) with the OpenAI
-// Images API and writes them into tv/public/art and controller/public/art.
+// Generates all of the game's art with the OpenAI Images API:
+//   - UI art: logo, portraits, icon, lobby key art, skyline panorama
+//   - in-game character sprites (front/back × crouch/aim), drawn from each portrait
+//     as a reference image so every pose is the same character
+//   - painted textures for the cover blocks, roof, barrels, container, crates
 //
 //   OPENAI_API_KEY=sk-... npm run game:art            # generate missing images
 //   OPENAI_API_KEY=sk-... npm run game:art -- --force # regenerate everything
-//   npm run game:art -- --only=logo,skyline           # just some of them
+//   npm run game:art -- --only=logo,sprite-a-aim-front
 //
-// All prompts describe original characters and branding. The 3D scene itself is
-// built from primitives in code; these images are UI art only.
-import { mkdir, writeFile, copyFile, access } from "node:fs/promises";
+// Every prompt describes original characters and branding.
+import { mkdir, writeFile, readFile, copyFile, access } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = [join(root, "tv/public/art"), join(root, "controller/public/art")];
+const TV = join(root, "tv/public/art");
+const PAD = join(root, "controller/public/art");
 const MODEL = process.env.OPENAI_IMAGE_MODEL ?? "gpt-image-2";
 const API = process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1";
+const QUALITY = process.env.OPENAI_IMAGE_QUALITY ?? "medium";
 const key = process.env.OPENAI_API_KEY;
 if (!key) {
   console.error("Set OPENAI_API_KEY first.");
@@ -26,99 +30,154 @@ const force = process.argv.includes("--force");
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
 
 const STYLE =
-  "Stylized low-poly 3D game art, flat-shaded faceted polygons, clean bold shapes, bright saturated daylight palette, soft ambient light, no text unless asked, no watermark, no signature.";
-const PORTRAIT =
-  "Square character portrait for a game HUD, head and shoulders, three-quarter view facing the camera, centered, fills the frame, simple flat colored background.";
+  "Polished digital painting in a bold comic-book illustration style: clean dark ink outlines, cel shading with soft painted gradients, rich saturated sunny colors, warm golden daylight, crisp detail, high-quality mobile game art. No text, no watermark, no signature.";
+const MAGENTA =
+  "The background is one perfectly flat solid magenta color (#FF00FF): no floor, no cast shadow, no scenery, no gradient. Do not use magenta or pink anywhere on the subject.";
+const TILE =
+  "Seamless tileable texture filling the entire square edge to edge, viewed straight on and evenly lit, no perspective, no vignette, no objects, no text.";
+
+// ---- characters (original designs) ----
+const CHARS = {
+  a: {
+    name: "Rivet",
+    look: "a confident young woman who works as a rooftop steel rigger: warm brown skin, short dark curly hair under a glossy yellow construction hard hat, hi-vis orange safety vest with white reflective stripes over a navy long-sleeve work shirt, navy cargo work trousers, tan tool belt with pouches, tan leather work boots, fingerless work gloves, a smudge of dust on one cheek",
+    bg: "warm orange",
+  },
+  b: {
+    name: "Magpie",
+    look: "a lanky young bike courier: deep brown skin, thin mustache, cream-white knit beanie, wraparound teal-tinted visor goggles pushed up on the forehead, dark navy windbreaker with a cream collar and teal zip, grey jogger trousers, white high-top sneakers, black courier bag strap across the chest, smug grin",
+    bg: "cool cyan",
+  },
+  bot: {
+    name: "UNIT-7",
+    look: "a boxy construction maintenance robot: gunmetal-grey armored panels with scuffed yellow-and-black hazard stripes, one large glowing cyan camera eye in a rectangular visor, a thin antenna with a red tip, chunky shoulder pads, hydraulic legs with rubber feet, small rivets and bolts",
+    bg: "dark teal",
+  },
+};
+
+const RIFLE = "holding a compact black scoped rifle";
+const POSES = {
+  "crouch-back": `seen from directly BEHIND (we see the back), kneeling low on one knee as if hiding behind a low wall, ${RIFLE} close to the chest, head turned slightly to the right so a little of the profile shows`,
+  "aim-back": `seen from directly BEHIND (we see the back), standing upright and aiming the rifle forward away from the viewer, ${RIFLE.replace("holding", "shouldering")}, elbows out, the rifle barrel pointing straight ahead into the distance`,
+  "crouch-front": `seen from the FRONT, kneeling low on one knee as if hiding behind a low wall, ${RIFLE} upright against the shoulder, wary eyes looking up and to the side`,
+  "aim-front": `seen from the FRONT, standing and aiming ${RIFLE.replace("holding ", "")} straight at the viewer, cheek on the stock, one eye behind the scope, intense expression`,
+};
 
 const ASSETS = [
   {
     id: "logo",
     size: "1536x1024",
-    chroma: true, // rendered on flat magenta, keyed out by scripts/post-art.py
-    prompt:
-      'Video game title logo that reads exactly "HIGHRISE HOLDOUT" on two lines: "HIGHRISE" on top in chunky blocky letters painted safety-orange with a thick dark navy outline, "HOLDOUT" below in steel-white blocky letters with the same outline. A small yellow construction hard hat sits on the first letter, a thin crosshair ring overlaps the letter O in HOLDOUT, and a strip of yellow-and-black hazard tape runs behind the words. Bold, playful, readable from across a room. The whole background is one perfectly flat solid magenta color (#FF00FF) with no gradient, no shadow on it and no scene; do not use magenta or pink anywhere in the logo itself.',
-  },
-  {
-    id: "portrait-a",
-    size: "1024x1024",
-    prompt: `${PORTRAIT} "Rivet": a confident young woman who works as a rooftop steel rigger, warm brown skin, short dark curly hair under a glossy yellow construction hard hat, wearing a hi-vis orange vest with white reflective stripes over a navy work shirt, a smudge of dust on one cheek, determined half-smile. Background: warm orange gradient. ${STYLE}`,
-  },
-  {
-    id: "portrait-b",
-    size: "1024x1024",
-    prompt: `${PORTRAIT} "Magpie": a lanky bike courier in his twenties, deep brown skin, thin mustache, wearing a cream-white knit beanie, wraparound teal tinted visor goggles pushed up on the forehead, dark navy windbreaker with a cream collar, a courier bag strap across the chest, smug grin. Background: cool cyan gradient. ${STYLE}`,
-  },
-  {
-    id: "portrait-bot",
-    size: "1024x1024",
-    prompt: `${PORTRAIT} "UNIT-7": a boxy friendly-but-menacing construction maintenance robot, gunmetal grey painted panels with scuffed yellow hazard stripes, one large glowing cyan camera eye in a rectangular visor, a thin antenna with a red blinking tip, small rivets and bolts. Background: dark teal gradient. ${STYLE}`,
-  },
-  {
-    id: "skyline",
-    size: "1536x1024",
-    prompt: `Wide panoramic backdrop of a distant modern city skyline seen from a rooftop, for use as a 3D game skybox. Clear bright blue sky with a few soft puffy clouds in the top half, hazy pale glass towers and apartment blocks along the horizon in the lower third, a strip of calm sea on one side, two distant yellow tower cranes. Atmospheric perspective, low contrast, gentle haze. No foreground objects, no people, no text. The left and right edges should continue naturally so it can repeat horizontally. ${STYLE}`,
+    chroma: true,
+    prompt: `Video game title logo that reads exactly "HIGHRISE HOLDOUT" on two lines. "HIGHRISE" on top in chunky, slightly chipped blocky letters painted safety-orange with a lighter orange top bevel and a thick dark navy outline; "HOLDOUT" below in heavy steel-white letters with subtle concrete texture and the same outline. A glossy yellow construction hard hat sits tilted on the first letter H, a red crosshair ring overlaps the letter O in HOLDOUT, a strip of yellow-and-black hazard tape crosses behind the words, a few small concrete chips fly off the corners. Bold, punchy, readable from across a room. ${STYLE} ${MAGENTA}`,
   },
   {
     id: "icon",
     size: "1024x1024",
-    prompt: `App icon: a glossy yellow construction hard hat with a red sniper crosshair ring centered over it, on a rounded-square safety-orange background with a subtle hazard-stripe border. Simple, bold, reads well at 32 pixels. ${STYLE}`,
+    prompt: `App icon: a glossy yellow construction hard hat with a red crosshair ring over it, on a rounded-square safety-orange background with a hazard-stripe border. Simple, bold, reads at 32 pixels. ${STYLE}`,
   },
+  ...Object.entries(CHARS).map(([k, c]) => ({
+    id: k === "bot" ? "portrait-bot" : `portrait-${k}`,
+    size: "1024x1024",
+    prompt: `Square character portrait for a game HUD, head and shoulders, three-quarter view facing the camera, centered, filling the frame, on a simple ${c.bg} gradient background. The character "${c.name}": ${c.look}. ${STYLE}`,
+  })),
+  {
+    id: "keyart",
+    size: "1536x1024",
+    prompt: `Wide game key art illustration. On the flat concrete rooftop of a skyscraper under construction, a young woman rigger in a yellow hard hat and hi-vis orange vest (${CHARS.a.look}) crouches behind a low wall of grey cinder blocks on the left third of the image, rifle ready, glancing over her shoulder. A bullet tracer streaks in from the right and smashes into the top of the wall in a burst of sparks and concrete chips; one block is already blown out. Yellow oil barrels, cement bags on a pallet, an orange safety rail and a yellow tower crane frame the scene; a sunny city skyline and blue sea haze in the far background. Leave the upper middle of the image calmer for a title. ${STYLE}`,
+  },
+  {
+    id: "skyline",
+    size: "1536x1024",
+    prompt: `Wide panoramic background painting for a 3D game skybox, seen from high up on a rooftop: bright blue sky with big soft sunny cumulus clouds in the upper half, a hazy city skyline of glass towers and apartment blocks along the lower third, a strip of sparkling sea on the right, two distant yellow tower cranes. Atmospheric perspective, the horizon line exactly at one third from the bottom, nothing in the foreground. The left and right edges should continue naturally so it can repeat. ${STYLE}`,
+  },
+  // ---- textures ----
+  { id: "tex-block", size: "1024x1024", prompt: `${TILE} The face of one weathered grey concrete cinder block, filling the whole square, with chipped edges, small pores, a few hairline cracks and light dust; painted comic-book texture style with subtle ink lines. ${STYLE}` },
+  { id: "tex-roof", size: "1024x1024", prompt: `${TILE} Flat poured concrete rooftop floor seen from straight above: light warm grey with faint trowel marks, a few darker water stains, tiny pebbles and dust, subtle seams. Painted comic-book texture style, low contrast so it can repeat. ${STYLE}` },
+  { id: "tex-barrel", size: "1024x1024", prompt: `${TILE} The unrolled side of a glossy yellow steel oil drum: horizontal raised ribs at one quarter and three quarters height, scuffs, chipped paint showing dark metal, a few drips. Painted comic-book texture style. ${STYLE}` },
+  { id: "tex-container", size: "1024x1024", prompt: `${TILE} The side of a teal-green corrugated steel shipping container: vertical corrugation ridges, rust streaks, scratches and a few faded stencil marks without readable letters. Painted comic-book texture style. ${STYLE}` },
+  { id: "tex-crate", size: "1024x1024", prompt: `${TILE} The face of a wooden shipping crate: horizontal pine planks with a diagonal brace, nail heads, worn edges. Painted comic-book texture style. ${STYLE}` },
+  // ---- sprites (need the portrait as a reference, so they run in a second pass) ----
+  ...Object.entries(CHARS).flatMap(([k, c]) =>
+    Object.entries(POSES).map(([pose, desc]) => ({
+      id: `sprite-${k}-${pose}`,
+      size: "1024x1536",
+      chroma: true,
+      ref: k === "bot" ? "portrait-bot" : `portrait-${k}`,
+      prompt: `Full-body game character sprite of the SAME character as the reference image, keeping the same face, hair, outfit, colors and proportions: "${c.name}", ${c.look}. Pose: ${desc}. Whole body in frame from head to feet, centered, feet resting on the bottom edge area. ${STYLE} ${MAGENTA}`,
+    })),
+  ),
 ];
 
-async function exists(p) {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const exists = (p) => access(p).then(() => true, () => false);
 
-async function generate(a) {
-  const body = {
-    model: MODEL,
-    prompt: a.prompt,
-    size: a.size,
-    quality: process.env.OPENAI_IMAGE_QUALITY ?? "medium",
-    output_format: "webp",
-    output_compression: 82,
-    n: 1,
-  };
-  const res = await fetch(`${API}/images/generations`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify(body),
-  });
+async function call(a) {
+  const common = { model: MODEL, prompt: a.prompt, size: a.size, quality: QUALITY, n: "1" };
+  let res;
+  if (a.ref) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ ...common, output_format: "png" })) fd.append(k, String(v));
+    const refPath = join(TV, `${a.ref}.webp`);
+    fd.append("image[]", new Blob([await readFile(refPath)], { type: "image/webp" }), `${a.ref}.webp`);
+    res = await fetch(`${API}/images/edits`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: fd });
+  } else {
+    res = await fetch(`${API}/images/generations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ ...common, n: 1, output_format: a.chroma ? "png" : "webp", ...(a.chroma ? {} : { output_compression: 85 }) }),
+    });
+  }
   const json = await res.json();
   if (!res.ok) throw new Error(`${a.id}: ${res.status} ${JSON.stringify(json.error ?? json)}`);
   return Buffer.from(json.data[0].b64_json, "base64");
 }
 
-for (const dir of OUT) await mkdir(dir, { recursive: true });
-const todo = ASSETS.filter((a) => !only || only.includes(a.id));
-const results = await Promise.allSettled(
-  todo.map(async (a) => {
-    const target = join(OUT[0], `${a.id}.webp`);
-    if (!force && (await exists(target))) {
-      console.log(`skip ${a.id} (exists, use --force to regenerate)`);
-      return;
-    }
-    console.log(`generating ${a.id} (${a.size}) …`);
-    const buf = await generate(a);
-    await writeFile(target, buf);
-    console.log(`  wrote ${a.id}.webp (${(buf.length / 1024).toFixed(0)} KB)`);
-  }),
-);
-for (const r of results) if (r.status === "rejected") console.error(`FAILED ${r.reason.message}`);
+async function generate(a, attempt = 1) {
+  const target = join(TV, `${a.id}.webp`);
+  if (!force && (await exists(target))) return console.log(`skip ${a.id}`);
+  console.log(`generating ${a.id} …`);
+  try {
+    const buf = await call(a);
+    // chroma assets are saved losslessly (.png) for keying; post-art converts to .webp
+    await writeFile(a.chroma ? join(TV, `${a.id}.png`) : target, buf);
+    console.log(`  done ${a.id}`);
+  } catch (e) {
+    if (attempt < 3 && !/400/.test(String(e.message))) return generate(a, attempt + 1);
+    throw e;
+  }
+}
 
-// key out the logo's magenta backdrop, shrink the favicon (needs python3 + Pillow)
+async function pool(items, n, fn) {
+  const errors = [];
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: n }, async () => {
+      while (i < items.length) {
+        const it = items[i++];
+        await fn(it).catch((e) => errors.push(e));
+      }
+    }),
+  );
+  return errors;
+}
+
+await mkdir(TV, { recursive: true });
+await mkdir(PAD, { recursive: true });
+const todo = ASSETS.filter((a) => !only || only.includes(a.id));
+const errors = [
+  ...(await pool(todo.filter((a) => !a.ref), 6, generate)),
+  ...(await pool(todo.filter((a) => a.ref), 6, generate)),
+];
+for (const e of errors) console.error(`FAILED ${e.message}`);
+
+// key magenta backdrops, crop sprites, shrink/convert everything (python3 + Pillow)
 try {
-  execFileSync("python3", [join(root, "scripts/post-art.py"), OUT[0]], { stdio: "inherit" });
+  execFileSync("python3", [join(root, "scripts/post-art.py"), TV], { stdio: "inherit" });
 } catch {
-  console.warn("post-processing skipped: install python3 + Pillow, then run scripts/post-art.py tv/public/art");
+  console.warn("post-processing failed: install python3 + Pillow, then run scripts/post-art.py tv/public/art");
 }
-for (const a of ASSETS) {
-  const src = join(OUT[0], `${a.id}.webp`);
-  if (await exists(src)) for (const d of OUT.slice(1)) await copyFile(src, join(d, `${a.id}.webp`));
+// the controller only needs the UI art
+for (const id of ["logo", "icon", "portrait-a", "portrait-b", "portrait-bot", "keyart"]) {
+  const src = join(TV, `${id}.webp`);
+  if (await exists(src)) await copyFile(src, join(PAD, `${id}.webp`));
 }
-if (results.some((r) => r.status === "rejected")) process.exit(1);
+if (errors.length) process.exit(1);

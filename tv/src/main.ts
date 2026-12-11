@@ -272,9 +272,10 @@ function updateCamera(dt: number, t: number) {
       wantLook.copy(eye).addScaledVector(dir, 10);
       fov = 9;
     } else {
-      wantPos.set(c.root.position.x - 1.25 * f, 3.1, c.root.position.z - 4.4 * f);
-      wantLook.set(0, 1.25, -c.root.position.z * 0.85);
-      fov = 40;
+      // over the shoulder: own fighter in the lower foreground, enemy cover above centre
+      wantPos.set(c.root.position.x - 1.35 * f, 2.35, c.root.position.z - 3.6 * f);
+      wantLook.set(0, 0.55, c.root.position.z + 7.5 * f);
+      fov = 46;
     }
   }
 
@@ -340,6 +341,7 @@ function frame(now: number) {
   shake = Math.max(0, shake - dt * 1.5);
   fx.update(dt);
   updateCamera(dt, now / 1000);
+  for (const c of world.chars) c.syncSprite(camera, now / 1000);
   updateLasers();
 
   if (game.inMatch) hud.update(game, focusSlot());

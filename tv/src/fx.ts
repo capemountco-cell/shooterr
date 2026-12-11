@@ -10,6 +10,8 @@ export class Fx {
   private flashes: { mesh: THREE.Mesh; life: number }[] = [];
   private debris: THREE.InstancedMesh;
   private parts: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; life: number }[] = [];
+  private sparks: THREE.InstancedMesh;
+  private sparkParts: { p: THREE.Vector3; v: THREE.Vector3; life: number }[] = [];
   readonly lasers: [THREE.Mesh, THREE.Mesh];
   private tmp = new THREE.Object3D();
 
@@ -30,6 +32,16 @@ export class Fx {
     this.debris.count = 0;
     this.debris.frustumCulled = false;
     scene.add(this.debris);
+    // additive streaks for bullet impacts
+    const sparkGeo = new THREE.BoxGeometry(0.025, 0.025, 0.22);
+    this.sparks = new THREE.InstancedMesh(
+      sparkGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffc94a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+      64,
+    );
+    this.sparks.count = 0;
+    this.sparks.frustumCulled = false;
+    scene.add(this.sparks);
     const laserMat = () => new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.55, depthWrite: false });
     this.lasers = [0, 1].map(() => {
       const l = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 3, 1, true), laserMat());
@@ -61,6 +73,22 @@ export class Fx {
         .add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 4, (Math.random() - 0.5) * 4));
       this.parts.push({ p: at.clone(), v, r: new THREE.Euler(Math.random() * 3, Math.random() * 3, 0), life: 0.9 + Math.random() * 0.5 });
     }
+  }
+
+  /** Bright sparks + flash at an impact point (cover chips, ricochets). */
+  impact(at: THREE.Vector3, normal: THREE.Vector3, n = 14) {
+    for (let i = 0; i < n; i++) {
+      if (this.sparkParts.length >= 64) this.sparkParts.shift();
+      const v = normal
+        .clone()
+        .multiplyScalar(3 + Math.random() * 4)
+        .add(new THREE.Vector3((Math.random() - 0.5) * 7, Math.random() * 5, (Math.random() - 0.5) * 7));
+      this.sparkParts.push({ p: at.clone(), v, life: 0.18 + Math.random() * 0.25 });
+    }
+    const f = this.flashes.find((x) => x.life <= 0) ?? this.flashes[0]!;
+    f.mesh.position.copy(at);
+    f.life = 0.06;
+    f.mesh.visible = true;
   }
 
   setLaser(i: 0 | 1, from: THREE.Vector3 | null, to?: THREE.Vector3) {
@@ -107,6 +135,21 @@ export class Fx {
     }
     this.parts = this.parts.filter((p) => p.life > 0);
     this.debris.count = n;
+    let k = 0;
+    for (const sp of this.sparkParts) {
+      sp.life -= dt;
+      if (sp.life <= 0) continue;
+      sp.v.y -= 9 * dt;
+      sp.p.addScaledVector(sp.v, dt);
+      this.tmp.position.copy(sp.p);
+      this.tmp.lookAt(this.tmp.position.clone().add(sp.v));
+      this.tmp.scale.set(1, 1, Math.min(1.5, sp.v.length() * 0.12));
+      this.tmp.updateMatrix();
+      this.sparks.setMatrixAt(k++, this.tmp.matrix);
+    }
+    this.sparkParts = this.sparkParts.filter((sp) => sp.life > 0);
+    this.sparks.count = k;
+    this.sparks.instanceMatrix.needsUpdate = true;
     this.debris.instanceMatrix.needsUpdate = true;
   }
 }

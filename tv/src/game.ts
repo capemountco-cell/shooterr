@@ -310,7 +310,8 @@ export class Game {
     } else if (t.kind === "cover" && t.object) {
       const cover = this.world.covers[this.defender];
       blockDestroyed = cover.damage(t.object.userData["ref"]);
-      this.fx.burst(t.point, t.normal, blockDestroyed ? 14 : 5, 0x8f8b84);
+      this.fx.burst(t.point, t.normal, blockDestroyed ? 16 : 6, 0x8f8b84);
+      this.fx.impact(t.point, t.normal);
     }
     const dodged = (t.kind === "cover" || t.kind === "miss") && df.exposure > 0.5;
     if (dodged && df.bonus < MAX_BONUS) {

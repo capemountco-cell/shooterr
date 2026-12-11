@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { toon, outline } from "./look.ts";
 
 // A destructible cover wall made of stacked concrete blocks. Each block takes two
 // hits: the first cracks it, the second knocks it out and opens a hole that shots
@@ -11,9 +12,9 @@ export const BLOCK_H = 1.3 / COVER_ROWS;
 export const BLOCK_D = 0.45;
 
 const blockGeo = new THREE.BoxGeometry(BLOCK_W * 0.97, BLOCK_H * 0.96, BLOCK_D);
-const tints = [0xa7a49c, 0x9c998f, 0xb1aea5, 0x94918a];
-const okMats = tints.map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
-const crackMat = new THREE.MeshLambertMaterial({ color: 0x6f6c66, flatShading: true });
+const tints = [0xffffff, 0xeeebe6, 0xf6f3ee, 0xe2dfda];
+const okMats = tints.map((t, i) => toon([0xa7a49c, 0x9c998f, 0xb1aea5, 0x94918a][i]!, "tex-block", { tint: t }));
+const crackMat = toon(0x6f6c66, "tex-block", { tint: 0x8a8580 });
 
 export class Block {
   hp = 2;
@@ -40,6 +41,7 @@ export class Cover {
         const home = new THREE.Vector3(x, BLOCK_H * (r + 0.5), 0);
         mesh.position.copy(home);
         mesh.userData["block"] = true;
+        outline(mesh);
         this.group.add(mesh);
         const b = new Block(mesh, home, m);
         mesh.userData["ref"] = b;
@@ -49,7 +51,7 @@ export class Cover {
     // rubble base so it reads as a construction barrier
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(COVER_COLS * BLOCK_W + 0.4, 0.06, BLOCK_D + 0.3),
-      new THREE.MeshLambertMaterial({ color: 0x77746d, flatShading: true }),
+      toon(0x77746d),
     );
     base.position.y = 0.03;
     this.group.add(base);

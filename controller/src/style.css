@@ -22,7 +22,9 @@ body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit
 .dot.on { background: var(--ok); }
 .screen { display: none; flex: 1; flex-direction: column; gap: 14px; padding: 8px 18px 18px; min-height: 0; }
 .screen.on { display: flex; }
-.logo { width: 80%; max-width: 340px; align-self: center; margin: 8px 0; }
+.logo { width: 86%; max-width: 360px; align-self: center; margin: 8px 0; filter: drop-shadow(0 6px 10px #000a); }
+#s-join { background: linear-gradient(#12151c00 0%, #12151c50 30%, #12151c 56%), url("/art/keyart.webp") 18% 0 / auto 60% no-repeat; margin: -8px 0 0; padding-top: 16px; }
+#s-join label { color: #d7dce6; text-shadow: 0 1px 3px #000; }
 label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
 input:not([type]) , input[maxlength] { font-size: 24px; padding: 12px 14px; border-radius: 12px; border: 2px solid #2c3343; background: var(--panel); color: var(--ink); text-transform: none; }
 #code { text-transform: uppercase; letter-spacing: 0.3em; font-weight: 800; text-align: center; font-size: 34px; }
