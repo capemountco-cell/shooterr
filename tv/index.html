@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Highrise Holdout</title>
+    <link rel="icon" href="/art/icon.webp" />
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+
+    <div id="scope"><div class="reticle"></div></div>
+    <div id="vignette"></div>
+
+    <div id="hud">
+      <div class="plate left" id="plate0">
+        <img class="portrait" alt="" />
+        <div class="info">
+          <div class="name"></div>
+          <div class="hpbar"><div class="fill"></div><span class="num"></span></div>
+          <div class="pips"></div>
+        </div>
+      </div>
+      <div class="plate right" id="plate1">
+        <img class="portrait" alt="" />
+        <div class="info">
+          <div class="name"></div>
+          <div class="hpbar"><div class="fill"></div><span class="num"></span></div>
+          <div class="pips"></div>
+        </div>
+      </div>
+      <div id="center">
+        <div id="banner"></div>
+        <div id="sub"></div>
+        <div id="row">
+          <div id="timer"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="bg" /><circle cx="20" cy="20" r="17" class="fg" /></svg><span></span></div>
+          <div id="ammo"></div>
+        </div>
+      </div>
+      <div id="popups"></div>
+    </div>
+
+    <div id="lobby">
+      <img class="logo" src="/art/logo.webp" alt="Highrise Holdout" />
+      <div class="lobby-grid">
+        <div class="join">
+          <canvas id="qr"></canvas>
+          <div class="code-label">Room code</div>
+          <div id="code">····</div>
+          <div id="join-url"></div>
+        </div>
+        <div class="slots">
+          <div class="slot" id="slot0"><img src="/art/portrait-a.webp" alt="" /><div><b>P1 · RIVET</b><span>Scan to join</span></div></div>
+          <div class="slot" id="slot1"><img src="/art/portrait-b.webp" alt="" /><div><b>P2 · MAGPIE</b><span>Scan to join</span></div></div>
+          <p class="hint">P1 picks the mode on their phone.<br />
+            Keyboard: <kbd>1</kbd> 1v1 · <kbd>B</kbd> vs bot · <kbd>D</kbd> bot difficulty (<span id="diff">Normal</span>)<br />
+            No phone? <kbd>Space</kbd> + mouse plays P1, <kbd>K</kbd> plays P2. <kbd>`</kbd> latency overlay.</p>
+          <p class="rules">Hold to peek. Shooter: aim, release to fire, 3 shots in 5 s. Hider: stay down, or peek to bait. Dodge a shot while peeking for a bonus bullet. Headshots hurt. Best of 5.</p>
+        </div>
+      </div>
+      <div id="net-status"></div>
+    </div>
+
+    <div id="overlay"><div class="big"></div><div class="small"></div></div>
+    <pre id="debug"></pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
