@@ -30,4 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Page structure
-- Keep the home page as an empty semantic main element; this provides a genuinely blank screen without the template illustration.
+- The home page (`src/routes/index.tsx`) is an empty semantic main element that redirects to the game's TV screen at `/tv/` (owner's decision). The game pages are static builds in `public/tv/` and `public/play/` (`npm run game:publish`).
