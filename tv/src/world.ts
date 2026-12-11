@@ -211,7 +211,7 @@ function addProps(scene: THREE.Object3D) {
     pallet.position.set(-5.8 * s, 0.075, 6 * s);
     scene.add(pallet);
     for (let i = 0; i < 6; i++) {
-      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.45), lam(i % 2 ? 0xd9d2c1 : 0xcfc6b2));
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.45), i % 2 ? toon(0xd9d2c1, "tex-sack", { repeat: [0.333, 0.333] }) : toon(0xcfc6b2, "tex-sack", { tint: 0xe9e2d4, repeat: [0.333, 0.25] }));
       bag.position.set(-5.8 * s + ((i % 2) - 0.5) * 0.62, 0.24 + Math.floor(i / 2) * 0.18, 6 * s);
       scene.add(bag);
     }
@@ -228,20 +228,34 @@ function addProps(scene: THREE.Object3D) {
   container.position.set(6.6, 1.2, 1.5);
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2, 1.2), lam(0x246152));
   door.position.set(5.38, 1.1, 1.5);
-  const gen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 0.9), lam(0xd6402f));
+  const gen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 0.9), toon(0xd6402f, "tex-generator", { repeat: [0.333, 0.333] }));
   gen.position.set(-6.4, 0.5, -1);
   const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), toon(0xb88a4f, "tex-crate"));
   crate.position.set(-6.2, 0.55, 1.4);
   crate.rotation.y = 0.4;
   const cone = (x: number, z: number) => {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 6), lam(0xff6a1a));
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 10), toon(0xff6a1a, "tex-cone"));
     c.position.set(x, 0.25, z);
     scene.add(c);
   };
   cone(-2.9, -4);
   cone(2.9, 4.5);
   cone(2.9, -1);
-  scene.add(container, door, gen, crate);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.2, 10), toon(0xd6402f, "tex-generator", { repeat: [0.333, 0.333] }));
+  tank.rotation.z = Math.PI / 2;
+  tank.position.set(-6.4, 1.15, -1);
+  for (const dz of [-0.48, 0.48]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.06), lam(0x222222));
+    bar.position.set(-6.4, 1.02, -1 + dz);
+    scene.add(bar);
+  }
+  // a cone base so they don't float
+  for (const c of scene.children.filter((o) => o instanceof THREE.Mesh && o.geometry instanceof THREE.ConeGeometry)) {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.34), lam(0x2a2a2a));
+    base.position.set(c.position.x, 0.015, c.position.z);
+    scene.add(base);
+  }
+  scene.add(container, door, gen, crate, tank);
 }
 
 function mergeStatic(group: THREE.Group): THREE.Group {

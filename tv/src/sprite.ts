@@ -5,8 +5,11 @@ import * as THREE from "three";
 // character.ts keeps running underneath as the (invisible) hitbox.
 
 export type SpriteKey = "a" | "b" | "bot";
-type Pose = "crouch-back" | "aim-back" | "crouch-front" | "aim-front";
-const POSES: Pose[] = ["crouch-back", "aim-back", "crouch-front", "aim-front"];
+type Stance = "crouch" | "rise" | "aim";
+type Pose = `${Stance}-${"back" | "front"}`;
+const REQUIRED: Pose[] = ["crouch-back", "aim-back", "crouch-front", "aim-front"];
+// in-between frames for the peek; optional so older art sets still work
+const OPTIONAL: Pose[] = ["rise-back", "rise-front"];
 
 interface Meta {
   aspect: number;
@@ -22,7 +25,8 @@ function loadManifest() {
 }
 
 const loader = new THREE.TextureLoader();
-const HEIGHT = { crouch: 1.12, aim: 1.9 }; // metres, feet to top of head
+const HEIGHT: Record<Stance, number> = { crouch: 1.12, rise: 1.5, aim: 1.9 }; // metres, feet to top of head
+const SQUASH_TIME = 0.14;
 const shadowTex = (() => {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
@@ -43,6 +47,8 @@ export class SpriteRig {
   private shadow: THREE.Mesh;
   ready = false;
   private current: Pose | null = null;
+  private squashT = 0;
+  private recoilT = 0;
 
   constructor(key: SpriteKey) {
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -65,25 +71,25 @@ export class SpriteRig {
   private async load(key: SpriteKey) {
     const m = await loadManifest();
     if (!m) return;
-    const jobs = POSES.map(
-      (pose) =>
-        new Promise<void>((resolve, reject) => {
-          const id = `sprite-${key}-${pose}`;
-          const meta = m[id];
-          if (!meta) return reject(new Error(`no ${id}`));
-          loader.load(
-            `/art/${id}.webp`,
-            (tex) => {
-              tex.colorSpace = THREE.SRGBColorSpace;
-              tex.anisotropy = 4;
-              this.tex.set(pose, { tex, meta });
-              resolve();
-            },
-            undefined,
-            reject,
-          );
-        }),
-    );
+    const loadPose = (pose: Pose) =>
+      new Promise<void>((resolve, reject) => {
+        const id = `sprite-${key}-${pose}`;
+        const meta = m[id];
+        if (!meta) return reject(new Error(`no ${id}`));
+        loader.load(
+          `/art/${id}.webp`,
+          (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+            this.tex.set(pose, { tex, meta });
+            resolve();
+          },
+          undefined,
+          reject,
+        );
+      });
+    const jobs = REQUIRED.map(loadPose);
+    for (const p of OPTIONAL) void loadPose(p).catch(() => {});
     try {
       await Promise.all(jobs);
       this.ready = true;
@@ -101,34 +107,68 @@ export class SpriteRig {
    * @param dead 0 alive .. 1 fully fallen
    * @param flash 0..1 hit flash
    */
-  update(camera: THREE.Camera, rootPos: THREE.Vector3, facing: 1 | -1, exposure: number, dead: number, flash: number, t: number) {
+  /** Kick the sprite back when its owner fires. */
+  recoil() {
+    this.recoilT = 0.16;
+  }
+
+  update(
+    camera: THREE.Camera,
+    rootPos: THREE.Vector3,
+    facing: 1 | -1,
+    exposure: number,
+    dead: number,
+    flash: number,
+    flinch: number,
+    t: number,
+    dt: number,
+  ) {
     if (!this.ready) return;
     const toCam = camera.position.x - rootPos.x;
     const toCamZ = camera.position.z - rootPos.z;
-    const front = toCamZ * facing > 0;
-    const aiming = exposure > 0.5 && dead === 0;
-    const pose: Pose = `${aiming ? "aim" : "crouch"}-${front ? "front" : "back"}`;
+    const view = toCamZ * facing > 0 ? "front" : "back";
+    const hasRise = this.tex.has(`rise-${view}`);
+    // crouch -> (rise) -> aim, driven by the same exposure value as the hitbox rig
+    let stance: Stance = "crouch";
+    if (dead === 0) {
+      if (hasRise) stance = exposure > 0.72 ? "aim" : exposure > 0.28 ? "rise" : "crouch";
+      else stance = exposure > 0.5 ? "aim" : "crouch";
+    }
+    const pose: Pose = `${stance}-${view}`;
     const entry = this.tex.get(pose)!;
     if (pose !== this.current) {
+      // squash & stretch on every stance change sells the motion between frames
+      if (this.current && this.current.split("-")[0] !== stance) this.squashT = SQUASH_TIME;
       this.current = pose;
       this.mesh.material.map = entry.tex;
       this.mesh.material.needsUpdate = true;
     }
-    const h = aiming ? HEIGHT.aim : HEIGHT.crouch;
+    this.squashT = Math.max(0, this.squashT - dt);
+    this.recoilT = Math.max(0, this.recoilT - dt);
+    const sq = Math.sin((this.squashT / SQUASH_TIME) * Math.PI) * 0.07; // 0 -> peak -> 0
+    const rising = stance !== "crouch";
+    const breathe = Math.sin(t * 2.3) * 0.012;
+
+    const h = HEIGHT[stance];
     const w = h * entry.meta.aspect;
-    // line the painted head up with the hitbox head at x = 0
-    const headOffset = (entry.meta.headX - 0.5) * w;
-    this.mesh.scale.set(w, h, 1);
+    const headOffset = (entry.meta.headX - 0.5) * w; // line the painted head up with the hitbox head (x = 0)
+    this.mesh.scale.set(w * (1 + (rising ? -sq : sq)), h * (1 + (rising ? sq : -sq) + breathe), 1);
     this.mesh.position.x = -headOffset;
-    // rise / sink with the peek, plus a tiny idle bob
-    const rise = aiming ? (exposure - 1) * 0.7 : -exposure * 0.25;
-    this.pivot.position.set(rootPos.x, rootPos.y + rise + Math.sin(t * 2.1) * 0.008, rootPos.z);
+
+    // ease the sprite up/down within each stance so steps between frames are small
+    const band = stance === "crouch" ? -exposure * 0.3 : stance === "rise" ? (exposure - 0.72) * 0.5 : (exposure - 1) * 0.35;
+    const kick = Math.sin((this.recoilT / 0.16) * Math.PI);
+    const shake = flinch > 0 ? Math.sin(t * 90) * 0.06 * flinch : 0;
+    this.pivot.position.set(rootPos.x, rootPos.y + band + Math.sin(t * 2.1) * 0.006, rootPos.z);
     this.pivot.rotation.y = Math.atan2(toCam, toCamZ); // cylindrical billboard
-    this.pivot.rotation.z = -dead * 1.35;
+    // recoil: snap back and tilt; flinch: quick shake; death: fall over
+    this.pivot.rotation.z = -dead * 1.35 + kick * 0.06 * (view === "front" ? -1 : 1) + shake;
+    this.pivot.rotation.x = -kick * 0.05;
+    this.mesh.position.y = kick * 0.04;
     this.pivot.position.y -= dead * 0.25;
-    const f = flash;
-    this.mesh.material.color.setRGB(1, 1 - f * 0.65, 1 - f * 0.7);
+    this.mesh.material.color.setRGB(1, 1 - flash * 0.65, 1 - flash * 0.7);
     this.shadow.position.set(rootPos.x, 0.015, rootPos.z);
+    this.shadow.scale.setScalar(rising ? 0.85 : 1);
   }
 
   dispose(scene: THREE.Object3D) {

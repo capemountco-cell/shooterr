@@ -21,6 +21,8 @@ scripts/     dev runner, OpenAI art generator
 
 > The repo root is also a Lovable app (TanStack Start, `src/`). The game lives in the folders above and doesn't touch it. The `game*` npm scripts are the only shared files.
 
+> **New here? Start with [GETTING_STARTED.md](GETTING_STARTED.md):** a plain-language guide to playing tonight.
+
 ## Run locally
 
 Requires Node ≥ 22.18. The relay runs its TypeScript directly with Node's type stripping.
@@ -75,14 +77,14 @@ npm --prefix tv run typecheck && npm --prefix controller run typecheck
 All 2D art comes from the OpenAI Images API (`gpt-image-2`) and is committed, so nobody needs a key to play. The style is painted comic-book illustration: ink outlines, cel shading, warm sunny colour.
 
 - **UI:** logo, icon, character portraits, lobby key art, skyline panorama.
-- **Character sprites:** 4 poses per character (crouch/aim × front/back). Each pose is generated through the edits endpoint with that character's portrait as a reference image, so all the poses are the same person or robot. In game they're billboards over an invisible low-poly rig that still does hit detection. `sprites.json` records where each painted head sits, so headshots line up with the art.
-- **Textures:** cinderblock, roof concrete, barrel, container, crate. The 3D scene uses them with cel-shaded toon materials and one merged ink-outline shell.
+- **Character sprites:** 6 poses per character (crouch / rise / aim × front / back). Peeking steps through crouch → rise → aim, with squash-and-stretch, recoil, hit-flinch and idle breathing layered on top. Each pose is generated through the edits endpoint with that character's portrait as a reference image, so all the poses are the same person or robot. In game they're billboards over an invisible low-poly rig that still does hit detection. `sprites.json` records where each painted head sits, so headshots line up with the art.
+- **Textures:** cinderblock, roof concrete, barrel, container, crate, generator, cement sacks, safety cones. The 3D scene uses them with cel-shaded toon materials and one merged ink-outline shell.
 
 To regenerate:
 
 ```sh
 OPENAI_API_KEY=sk-... npm run game:art              # only missing images
-OPENAI_API_KEY=sk-... npm run game:art -- --force   # everything (~24 images, a few minutes)
+OPENAI_API_KEY=sk-... npm run game:art -- --force   # everything (~33 images, a few minutes)
 OPENAI_API_KEY=sk-... npm run game:art -- --only=keyart,sprite-a-aim-front
 ```
 
@@ -124,7 +126,7 @@ VITE_RELAY_URL=wss://<relay-host> npm --prefix controller run build
 
 Done for v0: relay with room codes and reconnect, phone input on the TV, peek/shoot loop, turns, HP, headshots, destructible cover, bait bonus, best of 5, a bot with 3 difficulties, HUD with scope view, haptics, synthesized SFX, latency overlay, generated art.
 
-Not yet: animated sprites (poses swap instead of animating), more maps, an iOS haptic workaround, a spectator view for a third phone, persistent stats.
+Not yet: frame-by-frame animation (peeks use 3 painted frames plus procedural motion), more maps, an iOS haptic workaround, a spectator view for a third phone, persistent stats.
 
 ---
 

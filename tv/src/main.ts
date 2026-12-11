@@ -137,6 +137,7 @@ const focusSlot = (): Slot => {
 game.events.onShot = (e) => {
   sfx.shot();
   recoil = 1;
+  world.chars[e.shooter].recoil();
   shake = Math.max(shake, 0.15);
   const df = game.defender;
   buzz(e.shooter, [25]);
@@ -341,7 +342,7 @@ function frame(now: number) {
   shake = Math.max(0, shake - dt * 1.5);
   fx.update(dt);
   updateCamera(dt, now / 1000);
-  for (const c of world.chars) c.syncSprite(camera, now / 1000);
+  for (const c of world.chars) c.syncSprite(camera, now / 1000, dt);
   updateLasers();
 
   if (game.inMatch) hud.update(game, focusSlot());

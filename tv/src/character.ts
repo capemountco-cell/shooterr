@@ -167,7 +167,7 @@ export class Character {
   }
 
   /** Billboard the painted sprite toward the camera. Call after the camera moves. */
-  syncSprite(camera: THREE.Camera, t: number) {
+  syncSprite(camera: THREE.Camera, t: number, dt: number) {
     const s = this.sprite;
     if (s.ready && !this.rigHidden) {
       // the primitive rig stays as an invisible hitbox (material.visible=false still raycasts)
@@ -178,7 +178,11 @@ export class Character {
     }
     s.pivot.visible = s.shadowMesh.visible = this.root.visible;
     const dead = this.deadT >= 0 ? 1 - (1 - this.deadT) ** 3 : 0;
-    s.update(camera, this.root.position, this.facing, this.exposure, dead, this.flashT / 0.18, t);
+    s.update(camera, this.root.position, this.facing, this.exposure, dead, this.flashT / 0.18, this.flinchT / 0.35, t, dt);
+  }
+
+  recoil() {
+    this.sprite.recoil();
   }
 
   hit() {

@@ -19,6 +19,16 @@
   "headX": 0.5687,
   "headY": 0.88
  },
+ "sprite-a-rise-back": {
+  "aspect": 0.5141,
+  "headX": 0.5684,
+  "headY": 0.88
+ },
+ "sprite-a-rise-front": {
+  "aspect": 0.4234,
+  "headX": 0.4686,
+  "headY": 0.88
+ },
  "sprite-b-aim-back": {
   "aspect": 0.3844,
   "headX": 0.5955,
@@ -39,6 +49,16 @@
   "headX": 0.4433,
   "headY": 0.88
  },
+ "sprite-b-rise-back": {
+  "aspect": 0.6219,
+  "headX": 0.5206,
+  "headY": 0.88
+ },
+ "sprite-b-rise-front": {
+  "aspect": 0.5125,
+  "headX": 0.6235,
+  "headY": 0.88
+ },
  "sprite-bot-aim-back": {
   "aspect": 0.625,
   "headX": 0.375,
@@ -57,6 +77,16 @@
  "sprite-bot-crouch-front": {
   "aspect": 0.6188,
   "headX": 0.463,
+  "headY": 0.88
+ },
+ "sprite-bot-rise-back": {
+  "aspect": 0.6469,
+  "headX": 0.419,
+  "headY": 0.88
+ },
+ "sprite-bot-rise-front": {
+  "aspect": 0.6516,
+  "headX": 0.506,
   "headY": 0.88
  }
 }

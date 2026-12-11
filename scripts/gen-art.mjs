@@ -56,10 +56,13 @@ const CHARS = {
 };
 
 const RIFLE = "holding a compact black scoped rifle";
+// rise-* are the in-between frame for the peek animation (crouch -> rise -> aim)
 const POSES = {
   "crouch-back": `seen from directly BEHIND (we see the back), kneeling low on one knee as if hiding behind a low wall, ${RIFLE} close to the chest, head turned slightly to the right so a little of the profile shows`,
   "aim-back": `seen from directly BEHIND (we see the back), standing upright and aiming the rifle forward away from the viewer, ${RIFLE.replace("holding", "shouldering")}, elbows out, the rifle barrel pointing straight ahead into the distance`,
+  "rise-back": `seen from directly BEHIND (we see the back), mid-motion rising from a kneel into a half-crouch, knees bent, torso leaning forward, ${RIFLE} coming up toward the shoulder, head up looking ahead`,
   "crouch-front": `seen from the FRONT, kneeling low on one knee as if hiding behind a low wall, ${RIFLE} upright against the shoulder, wary eyes looking up and to the side`,
+  "rise-front": `seen from the FRONT, mid-motion rising from a kneel into a half-crouch, knees bent, torso leaning forward, ${RIFLE} coming up toward the shoulder, eyes fixed on the viewer`,
   "aim-front": `seen from the FRONT, standing and aiming ${RIFLE.replace("holding ", "")} straight at the viewer, cheek on the stock, one eye behind the scope, intense expression`,
 };
 
@@ -91,11 +94,14 @@ const ASSETS = [
     prompt: `Wide panoramic background painting for a 3D game skybox, seen from high up on a rooftop: bright blue sky with big soft sunny cumulus clouds in the upper half, a hazy city skyline of glass towers and apartment blocks along the lower third, a strip of sparkling sea on the right, two distant yellow tower cranes. Atmospheric perspective, the horizon line exactly at one third from the bottom, nothing in the foreground. The left and right edges should continue naturally so it can repeat. ${STYLE}`,
   },
   // ---- textures ----
-  { id: "tex-block", size: "1024x1024", prompt: `${TILE} The face of one weathered grey concrete cinder block, filling the whole square, with chipped edges, small pores, a few hairline cracks and light dust; painted comic-book texture style with subtle ink lines. ${STYLE}` },
+  { id: "tex-block", size: "1024x1024", prompt: `${TILE} The flat SOLID face of one weathered grey concrete block, filling the whole square, completely solid with NO holes, no hollow cores, no openings: just a solid concrete surface with chipped edges, small pores, a few hairline cracks and light dust; painted comic-book texture style with subtle ink lines. ${STYLE}` },
   { id: "tex-roof", size: "1024x1024", prompt: `${TILE} Flat poured concrete rooftop floor seen from straight above: light warm grey with faint trowel marks, a few darker water stains, tiny pebbles and dust, subtle seams. Painted comic-book texture style, low contrast so it can repeat. ${STYLE}` },
   { id: "tex-barrel", size: "1024x1024", prompt: `${TILE} The unrolled side of a glossy yellow steel oil drum: horizontal raised ribs at one quarter and three quarters height, scuffs, chipped paint showing dark metal, a few drips. Painted comic-book texture style. ${STYLE}` },
   { id: "tex-container", size: "1024x1024", prompt: `${TILE} The side of a teal-green corrugated steel shipping container: vertical corrugation ridges, rust streaks, scratches and a few faded stencil marks without readable letters. Painted comic-book texture style. ${STYLE}` },
   { id: "tex-crate", size: "1024x1024", prompt: `${TILE} The face of a wooden shipping crate: horizontal pine planks with a diagonal brace, nail heads, worn edges. Painted comic-book texture style. ${STYLE}` },
+  { id: "tex-generator", size: "1024x1024", prompt: `${TILE} The side panel of a red portable construction site generator: glossy red sheet-metal housing with a black louvered vent grille, a small control panel with two round gauges and toggle switches, a yellow-and-black hazard sticker without readable text, scuffs and oil smudges. Painted comic-book texture style. ${STYLE}` },
+  { id: "tex-sack", size: "1024x1024", prompt: `${TILE} The surface of a stack of heavy paper cement sacks: tan kraft paper with soft folds and creases, a printed blue stripe band, a grey dust coating, without readable text. Painted comic-book texture style. ${STYLE}` },
+  { id: "tex-cone", size: "1024x1024", prompt: `${TILE} The unrolled surface of an orange traffic safety cone: bright glossy orange plastic with ONE wide horizontal white reflective band across the middle third, a darker orange band at the very bottom, light scuffs. Painted comic-book texture style. ${STYLE}` },
   // ---- sprites (need the portrait as a reference, so they run in a second pass) ----
   ...Object.entries(CHARS).flatMap(([k, c]) =>
     Object.entries(POSES).map(([pose, desc]) => ({
