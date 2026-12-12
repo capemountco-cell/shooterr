@@ -3,9 +3,10 @@ import * as THREE from "three";
 import type { CtrlView, Difficulty, Slot } from "../../shared/protocol.ts";
 import { buildWorld } from "./world.ts";
 import { Fx } from "./fx.ts";
-import { Game, MAX_HP, MIN_AIM_TIME, type Mode } from "./game.ts";
+import { Game, MAX_HP, type Mode } from "./game.ts";
 import { TvNet } from "./net.ts";
 import { Hud } from "./hud.ts";
+import { CameraRig } from "./camera.ts";
 import { DebugOverlay } from "./debug.ts";
 import { sfx, unlockAudio } from "./audio.ts";
 
@@ -38,6 +39,16 @@ const controllerOrigin =
   params.get("ctrl") ??
   import.meta.env["VITE_CONTROLLER_URL"] ??
   (import.meta.env.DEV ? __DEV_CONTROLLER_ORIGIN__ : `${location.origin}/play/index.html`);
+// A phone opening the TV page: ask whether to play online or join a TV game.
+{
+  const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+  const choose = document.getElementById("choose");
+  if (choose && phone && !params.has("tv") && !params.has("code")) {
+    choose.hidden = false;
+    (document.getElementById("choose-tv") as HTMLAnchorElement).href = controllerOrigin;
+    document.getElementById("choose-screen")?.addEventListener("click", () => (choose.hidden = true));
+  }
+}
 // pass an explicit ?transport= on to the phones so both ends talk over the same thing
 const joinExtra = params.get("transport") ? `&transport=${params.get("transport")}` : "";
 
@@ -122,6 +133,7 @@ function applyInputs() {
     const kb = kbHeld[p.slot]!;
     const padHeld = !!pad?.connected && pad.held;
     p.held = kb || padHeld;
+    p.quiet = !kb && !!pad?.quiet;
     if (padHeld) {
       p.aimX = pad!.x;
       p.aimY = pad!.y;
@@ -133,17 +145,15 @@ function applyInputs() {
 }
 
 // ---------- game events -> fx / sound / haptics / popups ----------
-let recoil = 0;
-let shake = 0;
 const focusSlot = (): Slot => {
   const sh = game.players[game.shooter];
   return sh.isBot ? game.defender : game.shooter;
 };
 game.events.onShot = (e) => {
   sfx.shot();
-  recoil = 1;
+  rig.recoil = 1;
   world.chars[e.shooter].recoil();
-  shake = Math.max(shake, 0.15);
+  rig.shake = Math.max(rig.shake, 0.15);
   const df = game.defender;
   buzz(e.shooter, [25]);
   if (e.kind === "head" || e.kind === "body") {
@@ -152,7 +162,7 @@ game.events.onShot = (e) => {
     buzz(df, e.kind === "head" ? [120, 50, 200] : [90, 40, 90]);
     buzz(e.shooter, [25, 40, 35]);
     if (focusSlot() === df) hud.damageFlash();
-    shake = 0.35;
+    rig.shake = 0.35;
   } else if (e.kind === "cover") {
     sfx.chip();
     if (e.blockDestroyed) hud.pop("COVER BROKEN", "small");
@@ -238,76 +248,13 @@ function pushViews(force = false) {
 }
 
 // ---------- camera ----------
-const camPos = new THREE.Vector3(0, 8, -20);
-const camLook = new THREE.Vector3();
-const tmpA = new THREE.Vector3();
-const tmpB = new THREE.Vector3();
-let scopeAmt = 0;
-
-function updateCamera(dt: number, t: number) {
-  const k = 1 - Math.exp(-dt * 7);
-  let fov = 50;
-  const wantPos = tmpA;
-  const wantLook = tmpB;
-  let scoped = false;
-
-  if (!game.inMatch) {
-    const a = t * 0.08;
-    wantPos.set(Math.sin(a) * 17, 6.5, Math.cos(a) * 17);
-    wantLook.set(0, 1, 0);
-  } else if (game.phase === "roundEnd" || game.phase === "matchEnd" || (game.phase === "post" && game.players[game.defender].hp <= 0)) {
-    const w = game.phase === "matchEnd" ? game.winner! : game.shooter;
-    const c = world.chars[w];
-    const f = c.facing;
-    wantPos.set(c.root.position.x + 1.2 * f, 1.9, c.root.position.z + 3.2 * f);
-    wantLook.set(c.root.position.x, 1.3, c.root.position.z);
-    if (game.phase === "post") {
-      const loser = world.chars[game.defender];
-      wantPos.set(loser.root.position.x - 2.5, 2.4, loser.root.position.z - 4 * loser.facing);
-      wantLook.set(loser.root.position.x, 0.8, loser.root.position.z);
-    }
-  } else {
-    const focus = focusSlot();
-    const c = world.chars[focus];
-    const f = c.facing;
-    const sh = game.players[game.shooter];
-    scoped = focus === game.shooter && sh.aiming && game.time - sh.aimStart > MIN_AIM_TIME * 0.5;
-    if (scoped) {
-      const eye = c.eye(wantPos);
-      const dir = game.aimDir(game.shooter, sh.yaw, sh.pitch + recoil * 0.02);
-      wantLook.copy(eye).addScaledVector(dir, 10);
-      fov = 9;
-    } else {
-      // over the shoulder: own fighter in the lower foreground, enemy cover above centre
-      wantPos.set(c.root.position.x - 1.35 * f, 2.35, c.root.position.z - 3.6 * f);
-      wantLook.set(0, 0.55, c.root.position.z + 7.5 * f);
-      fov = 46;
-    }
-  }
-
-  scopeAmt += ((scoped ? 1 : 0) - scopeAmt) * (1 - Math.exp(-dt * 25));
-  const snap = scoped || scopeAmt > 0.5;
-  camPos.lerp(wantPos, snap ? 1 - Math.exp(-dt * 30) : k);
-  camLook.lerp(wantLook, snap ? 1 - Math.exp(-dt * 30) : k);
-  camera.position.copy(camPos);
-  if (shake > 0) {
-    camera.position.x += (Math.random() - 0.5) * shake * (scoped ? 0.03 : 0.25);
-    camera.position.y += (Math.random() - 0.5) * shake * (scoped ? 0.03 : 0.25);
-  }
-  camera.lookAt(camLook);
-  camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * (scoped ? 30 : 10)));
-  camera.updateProjectionMatrix();
-  hud.scope(scopeAmt > 0.6);
-  // hide your own model while looking down the scope
-  world.chars[game.shooter].root.visible = !(scopeAmt > 0.6);
-  world.chars[game.defender].root.visible = true;
-}
+const rig = new CameraRig(camera, world, game, hud);
 
 function updateLasers() {
   const live = game.phase === "turn";
   for (const s of [0, 1] as const) {
     const p = game.players[s];
-    const scopedSelf = scopeAmt > 0.6 && s === game.shooter;
+    const scopedSelf = rig.scopeAmt > 0.6 && s === game.shooter;
     if (live && s === game.shooter && p.aiming && !scopedSelf) {
       const tr = game.trace(s);
       fx.setLaser(s, world.chars[s].muzzle.getWorldPosition(new THREE.Vector3()), tr.point);
@@ -343,10 +290,8 @@ function frame(now: number) {
   }
 
   for (const c of world.chars) c.update(dt, game.time);
-  recoil = Math.max(0, recoil - dt * 6);
-  shake = Math.max(0, shake - dt * 1.5);
   fx.update(dt);
-  updateCamera(dt, now / 1000);
+  rig.update(dt, now / 1000, focusSlot());
   for (const c of world.chars) c.syncSprite(camera, now / 1000, dt);
   updateLasers();
 

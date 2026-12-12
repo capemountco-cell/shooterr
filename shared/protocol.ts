@@ -40,8 +40,9 @@ export type Difficulty = 0 | 1 | 2;
 
 /** Controller -> TV */
 export type CtrlMsg =
-  /** input sample. s=seq, h=held, x/y aim in [-1,1], ct=controller clock (ms) */
-  | { k: "in"; s: number; h: 0 | 1; x: number; y: number; ct: number }
+  /** input sample. s=seq, h=held, x/y aim in [-1,1], ct=controller clock (ms).
+   *  q=1: a release that should NOT fire (the phone was lowered to duck, raise-to-peek controls). */
+  | { k: "in"; s: number; h: 0 | 1; x: number; y: number; ct: number; q?: 0 | 1 }
   /** reply to a TV latency ping, ct=controller clock at reply */
   | { k: "pong"; id: number; ct: number }
   | { k: "cmd"; c: "start1v1" | "startBot" | "rematch" | "lobby"; d?: Difficulty };

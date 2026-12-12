@@ -7,6 +7,16 @@
     <link rel="icon" href="/art/icon.webp" />
   </head>
   <body>
+    <!-- Opened on a phone: ask how to play. Either/or, nothing is picked for you. -->
+    <div id="choose" hidden>
+      <div class="choose-box">
+        <h1 class="shout">Highrise Holdout</h1>
+        <p>How do you want to play?</p>
+        <a id="choose-online" class="choose-btn online" href="./online.html"><b class="shout">Play online</b><span>Find someone looking for a match right now</span></a>
+        <a id="choose-tv" class="choose-btn tv" href="#"><b class="shout">Join a TV game</b><span>Use this phone as the controller for a TV or laptop</span></a>
+        <button id="choose-screen" class="choose-link">Use this screen as the TV</button>
+      </div>
+    </div>
     <canvas id="gl"></canvas>
 
     <div id="scope"><div class="reticle"></div></div>
@@ -55,6 +65,7 @@
           <p class="hint">P1 picks the mode on their phone.<br />
             Keyboard: <kbd>1</kbd> 1v1 · <kbd>B</kbd> vs bot · <kbd>D</kbd> bot difficulty (<span id="diff">Normal</span>)<br />
             No phone? <kbd>Space</kbd> + mouse plays P1, <kbd>K</kbd> plays P2. <kbd>`</kbd> latency overlay.</p>
+          <p class="hint">No TV? Play strangers or a friend on your phone alone: <b><a id="online-link" href="./online.html">open online play</a></b></p>
           <p class="rules">Hold to peek. Shooter: aim, release to fire, 3 shots in 5 s. Hider: stay down, or peek to bait. Dodge a shot while peeking for a bonus bullet. Headshots hurt. Best of 5.</p>
         </div>
       </div>

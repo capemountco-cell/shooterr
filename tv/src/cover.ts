@@ -74,6 +74,24 @@ export class Cover {
     return true;
   }
 
+  /** Bring block damage in line with the host's (online replica). */
+  sync(hps: number[]) {
+    this.blocks.forEach((b, i) => {
+      const want = hps[i] ?? 2;
+      if (want > b.hp) this.resetBlock(b);
+      while (b.hp > want) this.damage(b);
+    });
+  }
+
+  private resetBlock(b: Block) {
+    b.hp = 2;
+    b.mesh.visible = true;
+    b.mesh.material = b.mat;
+    b.mesh.scale.setScalar(1);
+    b.mesh.rotation.set(0, 0, 0);
+    b.mesh.position.copy(b.home);
+  }
+
   reset() {
     for (const b of this.blocks) {
       b.hp = 2;

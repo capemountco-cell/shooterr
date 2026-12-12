@@ -49,10 +49,123 @@ struct GameView: View {
                 .frame(height: 140)
                 .opacity(view.role == .shoot ? 1 : 0)
 
-            FireButton(role: view.role)
+            if model.raiseActive {
+                RaisePanel(role: view.role)
+            } else {
+                FireButton(role: view.role)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
+        .contentShape(Rectangle())
+        // The whole screen is the trigger: in a pistol grip the index finger lands
+        // wherever it lands. Point to peek: touch-down fires. Trigger: press = peek/aim,
+        // lift = fire.
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if !touching {
+                        touching = true
+                        model.press()
+                    }
+                    model.dragged(dx: v.translation.width, dy: v.translation.height, width: screenWidth)
+                }
+                .onEnded { _ in
+                    touching = false
+                    model.release()
+                }
+        )
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { screenWidth = g.size.width }
+                .onChange(of: g.size.width) { _, w in screenWidth = w }
+        })
+    }
+
+    @State private var screenWidth = 390.0
+
+    @State private var touching = false
+}
+
+/// Raise-to-peek status: what you're doing and how upright the phone is.
+struct RaisePanel: View {
+    @Environment(ControllerModel.self) private var model
+    let role: Role
+
+    private var label: String {
+        switch role {
+        case .shoot: return model.held ? "TAP TO FIRE" : "POINT TO AIM"
+        case .hide: return model.held ? "PEEKING!" : "DUCKED"
+        case .wait: return "WAIT"
+        }
+    }
+
+    private var hint: String {
+        switch role {
+        case .shoot: return model.held ? "move the phone to aim · point down to duck" : "point the top of your phone at the TV"
+        case .hide: return model.held ? "point it down to duck" : "point it up to peek and bait a shot"
+        case .wait: return ""
+        }
+    }
+
+    private var fill: AnyShapeStyle {
+        switch role {
+        case .shoot:
+            return AnyShapeStyle(RadialGradient(colors: [Theme.shootTop, Theme.shootBottom], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 320))
+        case .hide:
+            return AnyShapeStyle(RadialGradient(colors: [Theme.hideTop, Theme.hideBottom], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 320))
+        case .wait:
+            return AnyShapeStyle(Theme.raised)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Theme.radiusFire, style: .continuous).fill(fill)
+            VStack(spacing: 10) {
+                Text(label)
+                    .font(.system(size: 30, weight: .black))
+                    .tracking(1.4)
+                    .foregroundStyle(role == .wait ? Theme.muted : .white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text(hint)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                TiltMeter(away: model.tilt, duckAt: model.duckAngle, raised: model.raised)
+                    .frame(height: 10)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 6)
+            }
+            .padding(.horizontal, 16)
+        }
+        .brightness(model.held ? 0.12 : 0)
+        .animation(.easeOut(duration: 0.08), value: model.held)
+        .frame(minHeight: 180)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.tapFire() }
+    }
+}
+
+/// How far the barrel points below level, with a mark at the duck angle.
+struct TiltMeter: View {
+    let away: Double
+    let duckAt: Double
+    let raised: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.black.opacity(0.35))
+                Capsule().fill(raised ? Theme.ok : Color.white.opacity(0.6))
+                    .frame(width: w * min(1, max(0, away / 90)))
+                Rectangle().fill(.white).frame(width: 3, height: g.size.height + 6)
+                    .offset(x: w * duckAt / 90 - 1.5)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -88,15 +201,15 @@ struct AimPadView: View {
     }
 }
 
-/// The big hold-to-peek / hold-to-aim, release-to-fire button.
+/// Trigger status: the whole screen is pressed to peek / aim and lifted to fire.
 struct FireButton: View {
     @Environment(ControllerModel.self) private var model
     let role: Role
 
     private var label: String {
         switch role {
-        case .shoot: return model.held ? "RELEASE TO FIRE" : "HOLD TO AIM"
-        case .hide: return model.held ? "PEEKING!" : "HOLD TO PEEK"
+        case .shoot: return model.held ? "LIFT TO FIRE" : "PRESS TO AIM"
+        case .hide: return model.held ? "PEEKING!" : "PRESS TO PEEK"
         case .wait: return "WAIT"
         }
     }
@@ -134,15 +247,6 @@ struct FireButton: View {
             .brightness(model.held ? 0.12 : 0)
             .scaleEffect(model.held ? 0.97 : 1)
             .animation(.easeOut(duration: 0.08), value: model.held)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { v in
-                        if !model.held { model.press() }
-                        model.dragged(dx: v.translation.width, dy: v.translation.height, width: g.size.width)
-                    }
-                    .onEnded { _ in model.release() }
-            )
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)

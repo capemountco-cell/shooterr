@@ -65,14 +65,17 @@ enum Command: String { case start1v1, startBot, rematch, lobby }
 /// Phone → TV
 enum CtrlMsg: Equatable {
     /// Input sample. seq increases by one per sample; ct is this phone's clock in ms.
-    case input(seq: Int, held: Bool, x: Double, y: Double, ct: Double)
+    /// quiet: this release ducks without firing (the phone was lowered, raise-to-peek).
+    case input(seq: Int, held: Bool, x: Double, y: Double, ct: Double, quiet: Bool = false)
     case pong(id: Int, ct: Double)
     case cmd(Command, difficulty: Difficulty? = nil)
 
     var json: JSON {
         switch self {
-        case let .input(seq, held, x, y, ct):
-            return ["k": "in", "s": .number(Double(seq)), "h": .number(held ? 1 : 0), "x": .number(x), "y": .number(y), "ct": .number(ct)]
+        case let .input(seq, held, x, y, ct, quiet):
+            var o: [String: JSON] = ["k": "in", "s": .number(Double(seq)), "h": .number(held ? 1 : 0), "x": .number(x), "y": .number(y), "ct": .number(ct)]
+            if quiet && !held { o["q"] = .number(1) }
+            return .object(o)
         case let .pong(id, ct):
             return ["k": "pong", "id": .number(Double(id)), "ct": .number(ct)]
         case let .cmd(c, d):

@@ -3,6 +3,10 @@ import { RelayClient, relayUrl } from "../../shared/relay-client.ts";
 import { RealtimeCtrl, useRealtime } from "../../shared/rt-transport.ts";
 import type { CtrlMsg, CtrlToServer, CtrlView, ServerToCtrl, Slot } from "../../shared/protocol.ts";
 import { MotionAim } from "./motion.ts";
+import { loadStance, saveStance } from "../../shared/stance.ts";
+import { preventZoom } from "../../shared/no-zoom.ts";
+
+preventZoom();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const screens = ["join", "lobby", "game", "over"] as const;
@@ -19,6 +23,13 @@ let joining = false;
 
 const motion = new MotionAim();
 motion.sensitivity = Number(localStorage.getItem("hh:sens") ?? "1");
+
+// Controls: "raise" = hold the phone like a gun to peek/aim, point it down to duck, tap to fire.
+// "button" = hold the big button to peek/aim, release to fire.
+let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "raise" ? "raise" : "button";
+const stance = loadStance();
+/** raise-to-peek is in effect (chosen, and the motion sensors are delivering) */
+const raiseOn = () => ctlMode === "raise" && motion.state === "on" && motion.hasTilt;
 
 // ---------- network ----------
 const RT = useRealtime();
@@ -93,6 +104,8 @@ function onServer(msg: ServerToCtrl) {
 // ---------- input ----------
 const fireBtn = $<HTMLButtonElement>("fire");
 let held = false;
+let quiet = false; // the current release ducks without firing
+let fireGapUntil = 0; // after a tap-to-fire, stay "released" this long so the TV sees the shot
 let seq = 0;
 let dragStart: { x: number; y: number } | null = null;
 let drag = { x: 0, y: 0 };
@@ -116,16 +129,18 @@ function sendInput(force = false) {
   if (!force && now - lastSent.at < MIN_INPUT_GAP) return;
   const x = Math.round(aim.x * 1000) / 1000;
   const y = Math.round(aim.y * 1000) / 1000;
-  sendC({ k: "in", s: ++seq, h, x, y, ct: now });
+  sendC(!held && quiet ? { k: "in", s: ++seq, h, x, y, ct: now, q: 1 } : { k: "in", s: ++seq, h, x, y, ct: now });
   lastSent = { h, x, y, at: now };
 }
 
 function press(e: PointerEvent) {
   e.preventDefault();
-  if (held) return;
   motion.ensurePermission(); // first touch doubles as the iOS permission gesture
   requestWakeLock();
-  fireBtn.setPointerCapture(e.pointerId);
+  if (raiseOn()) return tapFire();
+  if (held) return;
+  quiet = false;
+  trigger.setPointerCapture(e.pointerId);
   held = true;
   dragStart = { x: e.clientX, y: e.clientY };
   drag = { x: 0, y: 0 };
@@ -134,12 +149,12 @@ function press(e: PointerEvent) {
   sendInput(true);
 }
 function move(e: PointerEvent) {
-  if (!held || !dragStart) return;
+  if (!held || !dragStart || raiseOn()) return;
   const w = Math.min(window.innerWidth, 500);
   drag = { x: (e.clientX - dragStart.x) / (w * 0.4), y: -(e.clientY - dragStart.y) / (w * 0.4) };
 }
 function release() {
-  if (!held) return;
+  if (!held || raiseOn()) return;
   held = false;
   dragStart = null;
   fireBtn.classList.remove("held");
@@ -147,15 +162,59 @@ function release() {
   drag = { x: 0, y: 0 };
   motion.recenter();
 }
-fireBtn.addEventListener("pointerdown", press);
-fireBtn.addEventListener("pointermove", move);
-fireBtn.addEventListener("pointerup", release);
-fireBtn.addEventListener("pointercancel", release);
-fireBtn.addEventListener("lostpointercapture", release);
-fireBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+// The whole game screen is the trigger: in a pistol grip your index finger lands
+// wherever it lands.
+const trigger = $("s-game");
+trigger.addEventListener("pointerdown", press);
+trigger.addEventListener("pointermove", move);
+trigger.addEventListener("pointerup", release);
+trigger.addEventListener("pointercancel", release);
+trigger.addEventListener("lostpointercapture", release);
+trigger.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// point to peek: a tap fires while you're up and aiming
+function tapFire() {
+  if (view?.role === "shoot" && held) {
+    fireGapUntil = performance.now() + 280;
+    held = false;
+    quiet = false;
+    navigator.vibrate?.(20);
+    sendInput(true); // this release is the shot
+  }
+}
+
+function updateStance() {
+  if (!raiseOn() || view?.screen !== "game") {
+    if (ctlMode === "raise" && held && !dragStart) {
+      held = false;
+      quiet = true;
+      sendInput(true);
+    }
+    return;
+  }
+  const wasRaised = stance.raised;
+  const raised = stance.update(motion.up);
+  if (raised && !wasRaised) {
+    motion.recenter(); // aim starts dead centre each time you come up
+    navigator.vibrate?.(12);
+  }
+  const want = raised && view.role !== "wait" && performance.now() >= fireGapUntil;
+  if (want !== held) {
+    held = want;
+    quiet = !raised; // lowering the phone ducks, it never fires
+    sendInput(true);
+  }
+}
 
 function loop() {
+  updateStance();
   if (slot !== null && net.connected) sendInput();
+  if (view?.screen === "game" && raiseOn()) {
+    const t = Math.max(0, Math.min(90, stance.away));
+    $("tilt-needle").style.width = `${(t / 90) * 100}%`;
+    $("tilt-mark").style.left = `${(stance.duckAt / 90) * 100}%`;
+    $("tilt").classList.toggle("up", stance.raised);
+  }
   if (view?.screen === "game") {
     const dot = $("pad-dot");
     dot.style.left = `${50 + aim.x * 45}%`;
@@ -189,6 +248,22 @@ $("motion").addEventListener("click", async () => {
   await motion.ensurePermission();
   render();
 });
+function setCtl(m: "raise" | "button") {
+  ctlMode = m;
+  localStorage.setItem("hh:ctl", m);
+  if (m === "raise") motion.ensurePermission();
+  render();
+}
+$("ctl-raise").addEventListener("click", () => setCtl("raise"));
+$("ctl-button").addEventListener("click", () => setCtl("button"));
+const duckIn = $<HTMLInputElement>("duck");
+duckIn.value = String(stance.duckAt);
+duckIn.addEventListener("input", () => {
+  stance.duckAt = Number(duckIn.value);
+  saveStance(stance);
+  render();
+});
+
 const sens = $<HTMLInputElement>("sens");
 sens.value = String(motion.sensitivity);
 sens.addEventListener("input", () => {
@@ -236,8 +311,25 @@ function render() {
     $("guest-wait").style.display = host ? "none" : "block";
     $<HTMLButtonElement>("m-1v1").disabled = !(v?.canStart1v1 ?? false);
     $<HTMLButtonElement>("m-1v1").textContent = v?.canStart1v1 ? "1 v 1 · start" : "1 v 1 · waiting for P2 to join";
-    $("motion-note").textContent = motion.status();
+    $("ctl-raise").setAttribute("aria-pressed", String(ctlMode === "raise"));
+    $("ctl-button").setAttribute("aria-pressed", String(ctlMode === "button"));
+    $("raise-row").style.display = ctlMode === "raise" ? "flex" : "none";
+    $("raise-val").textContent = `${stance.duckAt}°`;
+    $("motion-note").textContent =
+      ctlMode === "raise"
+        ? motion.state === "on"
+          ? motion.hasTilt
+            ? `Motion controls on. Now: ${(stance.update(motion.up), stance.raised) ? "aiming" : `ducked (pointed ${Math.round(stance.away)}° down)`}`
+            : "Waiting for the motion sensor…"
+          : motion.state === "off"
+            ? "Tap to allow motion. Until then the button works as usual."
+            : `${motion.status()} The hold button is used instead.`
+        : motion.status();
     $<HTMLButtonElement>("motion").style.display = motion.state === "on" ? "none" : "block";
+    $("rules").textContent =
+      ctlMode === "raise"
+        ? "Hold your phone like a pistol, top edge pointed at the TV, to stand up and aim; move it to aim. Tap the screen with your index finger to fire. Point it at the floor to duck. 3 shots, 5 seconds. Peek while they shoot and dodge to earn a bonus bullet."
+        : "Hold your phone like a pistol: thumb and palm hold it, top edge pointed at the TV, index finger on the screen is the trigger. Press and hold anywhere to peek; while shooting, move the phone to aim and lift your finger to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.";
     return;
   }
   if (v.screen === "game") {
@@ -250,8 +342,27 @@ function render() {
     $("timer").textContent = v.timeLeft > 0 ? `${v.timeLeft.toFixed(1)}s` : "";
     $("banner").textContent = v.banner;
     fireBtn.className = `fire ${v.role}${held ? " held" : ""}`;
-    $("fire-label").textContent =
-      v.role === "shoot" ? (held ? "RELEASE TO FIRE" : "HOLD TO AIM") : v.role === "hide" ? (held ? "PEEKING!" : "HOLD TO PEEK") : "WAIT";
+    const r = raiseOn();
+    $("s-game").classList.toggle("raise", r);
+    if (r) {
+      $("fire-label").textContent =
+        v.role === "shoot" ? (held ? "TAP TO FIRE" : "POINT TO AIM") : v.role === "hide" ? (held ? "PEEKING!" : "DUCKED") : "WAIT";
+      $("fire-hint").textContent =
+        v.role === "shoot"
+          ? held
+            ? "move the phone to aim · point down to duck"
+            : "point the top of your phone at the TV"
+          : v.role === "hide"
+            ? held
+              ? "point it down to duck"
+              : "point it up to peek and bait a shot"
+            : "";
+    } else {
+      $("fire-label").textContent =
+        v.role === "shoot" ? (held ? "LIFT TO FIRE" : "PRESS TO AIM") : v.role === "hide" ? (held ? "PEEKING!" : "PRESS TO PEEK") : "WAIT";
+      $("fire-hint").textContent =
+        v.role === "shoot" ? (held ? "move the phone to aim" : "finger anywhere on the screen") : v.role === "hide" ? (held ? "lift to duck" : "press anywhere to bait a shot") : "";
+    }
     $("pad").style.visibility = v.role === "shoot" ? "visible" : "hidden";
     return;
   }
@@ -279,7 +390,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") release();
 });
 motion.onChange = (s) => {
-  if (s === "denied") toast("Motion denied – drag your thumb to aim");
+  if (s === "denied") toast("Motion denied – drag your finger to aim");
   render();
 };
 

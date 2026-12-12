@@ -12,6 +12,8 @@ final class MotionAim {
     private var lastTimestamp: TimeInterval?
     private(set) var state: State = .off
     private(set) var gotSample = false
+    /// World "up" in device coordinates (z out of the screen); drives raise-to-peek.
+    private(set) var up = Vec3(x: 0, y: 1, z: 0)
 
     var sensitivity = 1.0
 
@@ -42,6 +44,7 @@ final class MotionAim {
         let rate = Vec3(x: m.rotationRate.x * deg, y: m.rotationRate.y * deg, z: m.rotationRate.z * deg)
         let up = Vec3(x: -m.gravity.x, y: -m.gravity.y, z: -m.gravity.z)
         integrator.integrate(rate: rate, up: up, dt: dt)
+        self.up = up
         gotSample = true
     }
 

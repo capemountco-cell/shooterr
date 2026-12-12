@@ -4,6 +4,8 @@ A couch multiplayer peek-shooter. The game runs in a browser on the TV or a desk
 
 **Online:** TV at `https://shooterr.lovable.app/tv/`, phones at `https://shooterr.lovable.app/play/` (once the Lovable site is published from this branch).
 
+**Phone-only online play:** `https://shooterr.lovable.app/online` — tap *Play online* to be matched with anyone searching right now, *Skip* to get someone else, *Play a friend* for a 4-letter private code, and *Change* to pick your character, team colour and name. The whole match renders on each phone. One phone (the lower matchmaking id) hosts the rules; the other mirrors its snapshots. Code: `tv/online.html`, `tv/src/online/`.
+
 Two players crouch behind concrete-block barriers on a rooftop construction site and take turns:
 
 - **Shooter:** hold the big button to peek out and look down the scope, aim by turning the phone (gyro) or dragging your thumb, and **release to fire**. You get 3 bullets and 5 seconds.

@@ -185,3 +185,76 @@ final class ProtocolTests: XCTestCase {
         XCTAssertNil(reply.join_ref)
     }
 }
+
+final class StanceTests: XCTestCase {
+    /// Gun grip pointed down by `d` degrees (top edge forward, screen up).
+    private func gunUp(pointedDown d: Double) -> Vec3 {
+        let r = d * .pi / 180
+        return Vec3(x: 0, y: -sin(r), z: cos(r))
+    }
+
+    func testGunGripAimsAndPointingDownDucks() {
+        var s = StanceDetector()
+        XCTAssertTrue(s.update(up: gunUp(pointedDown: 0))) // level, pointed at the TV
+        XCTAssertTrue(s.update(up: gunUp(pointedDown: -12))) // aiming a bit high
+        XCTAssertTrue(s.update(up: gunUp(pointedDown: 35))) // wobble: still up
+        XCTAssertFalse(s.update(up: gunUp(pointedDown: 55))) // low ready: duck
+        XCTAssertFalse(s.update(up: gunUp(pointedDown: 32))) // must come back past 28°
+        XCTAssertTrue(s.update(up: gunUp(pointedDown: 20)))
+    }
+
+    func testTurningToAimNeverDucks() {
+        var s = StanceDetector()
+        // yaw doesn't change "up" in device coordinates at all
+        for _ in 0..<10 { XCTAssertTrue(s.update(up: Vec3(x: 0, y: 0, z: 1))) }
+    }
+
+    func testPistolOnItsSideUsesTheBarrel() {
+        var s = StanceDetector()
+        // screen facing sideways, right edge up, barrel level: up and aiming
+        XCTAssertTrue(s.update(up: Vec3(x: 1, y: 0, z: 0)))
+        // same grip, barrel pointed 60° at the floor: ducked
+        let r = 60.0 * .pi / 180
+        XCTAssertFalse(s.update(up: Vec3(x: cos(r), y: -sin(r), z: 0)))
+        XCTAssertEqual(s.away, 60, accuracy: 0.01)
+    }
+
+    func testUprightPortraitIsUp() {
+        var s = StanceDetector()
+        XCTAssertTrue(s.update(up: Vec3(x: 0, y: 1, z: 0)))
+    }
+
+    func testQuietReleaseIsEncoded() {
+        let m = CtrlMsg.input(seq: 3, held: false, x: 0, y: 0, ct: 1, quiet: true).json
+        XCTAssertEqual(m["q"]?.int, 1)
+        XCTAssertNil(CtrlMsg.input(seq: 4, held: false, x: 0, y: 0, ct: 1).json["q"])
+        XCTAssertNil(CtrlMsg.input(seq: 5, held: true, x: 0, y: 0, ct: 1, quiet: true).json["q"])
+    }
+}
+
+final class GripAimTests: XCTestCase {
+    private func pitch(rate: Vec3, up: Vec3) -> Double {
+        var a = AimIntegrator()
+        for _ in 0..<100 { a.integrate(rate: rate, up: up, dt: 0.01) }
+        return a.offset(sensitivity: 1).y
+    }
+
+    func testGunGripTippingTheBarrelUpAimsUp() {
+        // flat, top edge forward: barrel up = rotation about +x (top edge rises)
+        XCTAssertEqual(pitch(rate: Vec3(x: 7, y: 0, z: 0), up: Vec3(x: 0, y: 0, z: 1)), 0.5, accuracy: 0.01)
+        // rolling the phone about its own barrel doesn't move the aim
+        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 7, z: 0), up: Vec3(x: 0, y: 0, z: 1)), 0, accuracy: 0.01)
+    }
+
+    func testPistolOnItsSideAimsUpAndDown() {
+        // screen facing sideways, right edge (+x) up, barrel (+y) forward:
+        // tipping the barrel up = rotation about -z
+        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 0, z: -7), up: Vec3(x: 1, y: 0, z: 0)), 0.5, accuracy: 0.01)
+        // rolling about the barrel doesn't move the aim
+        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 7, z: 0), up: Vec3(x: 1, y: 0, z: 0)), 0, accuracy: 0.01)
+    }
+
+    func testUprightPortraitUnchanged() {
+        XCTAssertEqual(pitch(rate: Vec3(x: 7, y: 0, z: 0), up: Vec3(x: 0, y: 1, z: 0)), 0.5, accuracy: 0.01)
+    }
+}

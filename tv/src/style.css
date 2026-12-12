@@ -88,3 +88,18 @@ kbd { background: #ffffff20; border-radius: 4px; padding: 0 0.4em; font-family: 
 
 #debug { position: fixed; right: 1vw; bottom: 1vh; margin: 0; padding: 10px 12px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #000c; color: #9f9; border-radius: 6px; display: none; white-space: pre; z-index: 10; }
 #debug.on { display: block; }
+
+#online-link { color: #ffb020; }
+
+/* phone chooser: play online or join a TV game */
+#choose { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 50% 20%, #24304a, #0b0f18 70%); color: var(--ink); }
+#choose[hidden] { display: none; }
+.choose-box { width: min(420px, 100%); display: grid; gap: 14px; text-align: center; }
+.choose-box h1 { margin: 0; font-size: 30px; }
+.choose-box p { margin: 0 0 6px; opacity: 0.85; font-size: 17px; }
+.choose-btn { display: grid; gap: 4px; padding: 20px 16px; border-radius: 18px; color: #111; text-decoration: none; box-shadow: inset 0 -6px 0 #0004; touch-action: manipulation; }
+.choose-btn b { font-size: 24px; }
+.choose-btn span { font-size: 15px; font-weight: 600; opacity: 0.8; }
+.choose-btn.online { background: var(--a); }
+.choose-btn.tv { background: var(--b); }
+.choose-link { margin-top: 6px; background: none; border: 0; color: var(--ink); opacity: 0.7; font-size: 15px; text-decoration: underline; padding: 10px; }

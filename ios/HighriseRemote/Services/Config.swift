@@ -29,6 +29,17 @@ struct Store {
         nonmutating set { defaults.set(newValue, forKey: "hh.sens") }
     }
 
+    /// Point to peek (true) or the whole-screen trigger (false, default).
+    var raiseMode: Bool {
+        get { defaults.object(forKey: "hh.point.on") as? Bool ?? false }
+        nonmutating set { defaults.set(newValue, forKey: "hh.point.on") }
+    }
+
+    var duckAngle: Double {
+        get { defaults.object(forKey: "hh.point.duck") as? Double ?? StanceDetector.defaultDuckAngle }
+        nonmutating set { defaults.set(newValue, forKey: "hh.point.duck") }
+    }
+
     func pid(for code: String) -> String? {
         defaults.string(forKey: "hh.pid.\(code)")
     }

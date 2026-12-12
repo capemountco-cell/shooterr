@@ -57,10 +57,43 @@ struct LobbyView: View {
 
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
+                        Text("Controls").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Picker("Controls", selection: $model.raiseMode) {
+                            Text("Trigger").tag(false)
+                            Text("Point to peek").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        if model.raiseMode {
+                            Text(model.motionOn
+                                ? "Hold your phone like a pistol, top edge pointed at the TV, to stand up and aim. Point it at the floor to duck. Tap the screen to fire."
+                                : "No motion sensor found, so the trigger is used.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                            HStack {
+                                Text("Point down to duck").font(.system(size: 14)).foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text("\(Int(model.duckAngle))° · now \(model.raised ? "aiming" : "ducked")")
+                                    .font(.system(size: 14).monospacedDigit())
+                                    .foregroundStyle(model.raised ? Theme.ok : Theme.muted)
+                            }
+                            Slider(value: $model.duckAngle, in: 20...70, step: 2)
+                                .accessibilityLabel("How far to point down to duck")
+                            TiltMeter(away: model.tilt, duckAt: model.duckAngle, raised: model.raised)
+                                .frame(height: 10)
+                        } else {
+                            Text("Hold your phone like a pistol: thumb and palm hold it, top edge pointed at the TV, index finger on the screen is the trigger. Press anywhere to peek; while shooting, move the phone to aim and lift your finger to fire.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
                             Image(systemName: model.motionOn ? "gyroscope" : "hand.draw")
                                 .foregroundStyle(Theme.accent)
-                            Text(model.motionOn ? "Motion aim on. Turn the phone to aim; thumb-drag also works." : "No gyroscope found. Drag your thumb on the button to aim.")
+                            Text(model.motionOn ? "Motion aim on. Turn the phone to aim; dragging your finger also works." : "No gyroscope found. Drag your finger on the screen to aim.")
                                 .font(.system(size: 14))
                                 .foregroundStyle(Theme.muted)
                         }
@@ -81,7 +114,9 @@ struct LobbyView: View {
                     }
                 }
 
-                Text("Hold the button to peek. While shooting, aim by turning the phone or dragging your thumb, release to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
+                Text(model.raiseMode
+                    ? "Point the phone to peek and aim, point it down to duck, tap to fire. 3 shots, 5 seconds. Peek while they shoot and dodge to earn bonus bullets."
+                    : "Press anywhere to peek. While shooting, aim by turning the phone or dragging your finger, lift to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
             }

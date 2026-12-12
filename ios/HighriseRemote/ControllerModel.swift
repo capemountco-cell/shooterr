@@ -17,6 +17,21 @@ final class ControllerModel {
         }
     }
 
+    /// Point to peek: barrel level = up and aiming, pointed at the floor = ducked, tap to fire.
+    /// Off (default): the trigger, press anywhere to peek/aim and lift to fire.
+    var raiseMode: Bool {
+        didSet { store.raiseMode = raiseMode }
+    }
+    var duckAngle: Double {
+        didSet {
+            store.duckAngle = duckAngle
+            stance.duckAt = duckAngle
+        }
+    }
+    /// Degrees the barrel (top edge) points below level.
+    private(set) var tilt = 0.0
+    private(set) var raised = false
+
     // room
     private(set) var session: RoomSession?
     var codeInput = ""
@@ -28,6 +43,9 @@ final class ControllerModel {
     private(set) var motionOn = false
 
     @ObservationIgnored private var drag = AimPoint.zero
+    @ObservationIgnored private var stance = StanceDetector()
+    @ObservationIgnored private var quiet = false
+    @ObservationIgnored private var fireGapUntil = 0.0
     @ObservationIgnored private var seq = 0
     @ObservationIgnored private var throttle = InputThrottle()
     @ObservationIgnored private var timer: Timer?
@@ -43,6 +61,9 @@ final class ControllerModel {
         name = store.name
         sensitivity = store.sensitivity
         motion.sensitivity = store.sensitivity
+        raiseMode = store.raiseMode
+        duckAngle = store.duckAngle
+        stance = StanceDetector(duckAt: store.duckAngle)
         if let last = store.lastRoom, Date().timeIntervalSince(last.at) < 3 * 3600 {
             codeInput = last.code
         }
@@ -115,8 +136,26 @@ final class ControllerModel {
 
     // MARK: fire button
 
+    /// Raise-to-peek is in effect: chosen, and the motion sensors are running.
+    var raiseActive: Bool { raiseMode && motion.state == .on }
+
+    /// Raise mode: a tap anywhere fires while you're up and aiming.
+    func tapFire() {
+        guard raiseActive, view?.role == .shoot, held else { return }
+        fireGapUntil = ProcessInfo.processInfo.systemUptime + 0.28
+        held = false
+        quiet = false
+        haptics.fire()
+        sendInput(force: true) // this release is the shot
+    }
+
     func press() {
+        if raiseActive {
+            tapFire()
+            return
+        }
         guard !held, isJoined else { return }
+        quiet = false
         held = true
         drag = .zero
         motion.recenter()
@@ -125,12 +164,13 @@ final class ControllerModel {
     }
 
     func dragged(dx: Double, dy: Double, width: Double) {
-        guard held else { return }
+        guard held, !raiseActive else { return }
         drag = Aim.drag(dx: dx, dy: dy, width: width)
     }
 
     func release(send: Bool = true) {
         guard held else { return }
+        if raiseActive && send { return } // raise mode: lowering the phone or a tap lets go
         held = false
         if send {
             if view?.role == .shoot { haptics.fire() }
@@ -143,6 +183,11 @@ final class ControllerModel {
     /// App went to the background: let go of the button, reconnect on return.
     func scenePhaseChanged(active: Bool) {
         if !active {
+            if raiseActive && held {
+                held = false
+                quiet = true
+                sendInput(force: true)
+            }
             release()
         } else {
             socket?.kick()
@@ -176,9 +221,35 @@ final class ControllerModel {
             lastRole = role
         }
         motionOn = motion.state == .on
+        updateStance(role: role, now: now)
         let a = Aim.combine(motion.offset, drag)
         if a != aim { aim = a }
         if s.isJoined && s.connected { sendInput(force: false) }
+    }
+
+    private func updateStance(role: Role?, now: Double) {
+        let was = stance.raised
+        stance.update(up: motion.up)
+        if stance.away.rounded() != tilt.rounded() { tilt = stance.away }
+        if stance.raised != raised { raised = stance.raised }
+        guard raiseActive, view?.screen == .game else {
+            if raiseMode && held && motion.state == .on {
+                held = false
+                quiet = true
+                sendInput(force: true)
+            }
+            return
+        }
+        if stance.raised && !was {
+            motion.recenter() // aim starts dead centre each time you come up
+            haptics.press()
+        }
+        let want = stance.raised && role != nil && role != .wait && now >= fireGapUntil
+        if want != held {
+            held = want
+            quiet = !stance.raised // lowering ducks, it never fires
+            sendInput(force: true)
+        }
     }
 
     private func sendInput(force: Bool) {
@@ -188,7 +259,7 @@ final class ControllerModel {
         aim = a
         guard throttle.shouldSend(held: held, aim: a, now: now, force: force) else { return }
         seq += 1
-        s.send(.input(seq: seq, held: held, x: a.x, y: a.y, ct: now * 1000))
+        s.send(.input(seq: seq, held: held, x: a.x, y: a.y, ct: now * 1000, quiet: !held && quiet))
     }
 
     private func send(_ m: CtrlMsg) {
