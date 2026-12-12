@@ -1,12 +1,19 @@
-// "Raise to peek": how upright the phone is decides whether your fighter is up or ducked.
+// "Raise to peek": how you hold the phone decides whether your fighter is up or ducked.
 //
-// tilt = angle of the screen from lying flat (0° = flat on a table, screen up;
-// 90° = upright in front of your face, like a camera viewfinder). Raised above
-// `upAt`, ducked below `upAt - HYSTERESIS`, so small wobbles don't flicker.
+// The phone is held like a gun: level, pointed at the screen (portrait or landscape,
+// screen facing up). That's the default "aim pose". Point it down at the floor
+// (low ready) and you duck; bring it back up to aim. Players who prefer another
+// grip (e.g. upright like a camera) record their own aim pose.
+//
+// We compare world "up" in device coordinates (z out of the screen) with the aim
+// pose's: the angle between them is how far you've lowered the phone. Turning
+// left/right (aiming) doesn't change it, so aiming never ducks you.
 // The iOS app implements the same rule in Swift (ios/HighriseRemote/Core/Stance.swift).
 
-export const HYSTERESIS = 14;
-export const DEFAULT_RAISE_ANGLE = 62;
+export const DEFAULT_DUCK_ANGLE = 40; // lower the phone this far from the aim pose to duck
+export const RAISE_MARGIN = 12; // come back within (duck angle - this) to stand up again
+/** Gun grip: screen facing up, phone level. */
+export const GUN_POSE: Vec3 = { x: 0, y: 0, z: 1 };
 
 export interface Vec3 {
   x: number;
@@ -14,23 +21,57 @@ export interface Vec3 {
   z: number;
 }
 
-/** Screen tilt in degrees from world "up" expressed in device coordinates (z out of the screen). */
-export function screenTilt(up: Vec3): number {
-  return (Math.atan2(Math.hypot(up.x, up.y), up.z) * 180) / Math.PI;
+const norm = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / l, y: v.y / l, z: v.z / l };
+};
+
+/** Degrees between two "up" vectors. */
+export function angleBetween(a: Vec3, b: Vec3): number {
+  const p = norm(a);
+  const q = norm(b);
+  const d = Math.max(-1, Math.min(1, p.x * q.x + p.y * q.y + p.z * q.z));
+  return (Math.acos(d) * 180) / Math.PI;
 }
 
 export class Stance {
   raised = false;
-  tilt = 0;
-  constructor(public upAt = DEFAULT_RAISE_ANGLE) {}
+  /** how far the phone is from the aim pose, degrees */
+  away = 0;
+  pose: Vec3;
+  constructor(
+    public duckAt = DEFAULT_DUCK_ANGLE,
+    pose: Vec3 = GUN_POSE,
+  ) {
+    this.pose = norm(pose);
+  }
 
   update(up: Vec3): boolean {
-    const t = screenTilt(up);
-    if (!Number.isFinite(t)) return this.raised;
-    this.tilt = t;
-    // face-down (past ~160°) is "phone put away", not raised
-    if (this.raised) this.raised = t > this.upAt - HYSTERESIS && t < 165;
-    else this.raised = t >= this.upAt && t < 150;
+    const a = angleBetween(up, this.pose);
+    if (!Number.isFinite(a)) return this.raised;
+    this.away = a;
+    this.raised = this.raised ? a < this.duckAt : a <= this.duckAt - RAISE_MARGIN;
     return this.raised;
   }
+
+  setPose(up: Vec3) {
+    this.pose = norm(up);
+  }
+}
+
+/** Saved settings shared by the web controller and the online page. */
+export function loadStance(): Stance {
+  const duck = Number(localStorage.getItem("hh:duck")) || DEFAULT_DUCK_ANGLE;
+  let pose = GUN_POSE;
+  try {
+    const p = JSON.parse(localStorage.getItem("hh:pose") ?? "null");
+    if (p && [p.x, p.y, p.z].every((n: unknown) => typeof n === "number" && Number.isFinite(n))) pose = p;
+  } catch {
+    /* default */
+  }
+  return new Stance(duck, pose);
+}
+export function saveStance(s: Stance) {
+  localStorage.setItem("hh:duck", String(s.duckAt));
+  localStorage.setItem("hh:pose", JSON.stringify(s.pose));
 }

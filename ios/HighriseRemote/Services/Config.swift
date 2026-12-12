@@ -29,15 +29,23 @@ struct Store {
         nonmutating set { defaults.set(newValue, forKey: "hh.sens") }
     }
 
-    /// Raise to peek (true) or hold the button (false).
+    /// Point to peek (true) or the thumb trigger button (false, default).
     var raiseMode: Bool {
-        get { defaults.object(forKey: "hh.raise.on") as? Bool ?? true }
-        nonmutating set { defaults.set(newValue, forKey: "hh.raise.on") }
+        get { defaults.object(forKey: "hh.point.on") as? Bool ?? false }
+        nonmutating set { defaults.set(newValue, forKey: "hh.point.on") }
     }
 
-    var raiseAngle: Double {
-        get { defaults.object(forKey: "hh.raise.angle") as? Double ?? StanceDetector.defaultRaiseAngle }
-        nonmutating set { defaults.set(newValue, forKey: "hh.raise.angle") }
+    var duckAngle: Double {
+        get { defaults.object(forKey: "hh.point.duck") as? Double ?? StanceDetector.defaultDuckAngle }
+        nonmutating set { defaults.set(newValue, forKey: "hh.point.duck") }
+    }
+
+    var aimPose: Vec3 {
+        get {
+            guard let a = defaults.array(forKey: "hh.point.pose") as? [Double], a.count == 3 else { return StanceDetector.gunPose }
+            return Vec3(x: a[0], y: a[1], z: a[2])
+        }
+        nonmutating set { defaults.set([newValue.x, newValue.y, newValue.z], forKey: "hh.point.pose") }
     }
 
     func pid(for code: String) -> String? {

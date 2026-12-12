@@ -6,6 +6,9 @@ struct Vec3: Equatable {
     var z: Double
 
     static func dot(_ a: Vec3, _ b: Vec3) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
+    static func cross(_ a: Vec3, _ b: Vec3) -> Vec3 {
+        Vec3(x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x)
+    }
     var length: Double { (x * x + y * y + z * z).squareRoot() }
     var normalized: Vec3 {
         let l = length
@@ -45,11 +48,22 @@ struct AimIntegrator {
         let dt = min(max(rawDt, 0), Self.maxStep)
         let u = rawUp.normalized
         let yawRate = Vec3.dot(w, u)
-        // horizontal right axis = device x with its vertical component removed
-        let right = Vec3(x: 1 - u.x * u.x, y: -u.x * u.y, z: -u.x * u.z).normalized
-        let pitchRate = Vec3.dot(w, right)
+        let pitchRate = Vec3.dot(w, Self.pitchAxis(up: u))
         yaw += yawRate * dt
         pitch += pitchRate * dt
+    }
+
+    /// The horizontal axis that tips aim up and down. "Forward" is where the phone points:
+    /// out of the back camera when upright (camera or two-handed landscape grip), or out of
+    /// the top edge when held flat like a gun. Pitch is rotation about forward × up.
+    static func pitchAxis(up u: Vec3) -> Vec3 {
+        func flat(_ v: Vec3) -> Vec3 {
+            let d = Vec3.dot(v, u)
+            return Vec3(x: v.x - d * u.x, y: v.y - d * u.y, z: v.z - d * u.z)
+        }
+        var f = flat(Vec3(x: 0, y: 0, z: -1))
+        if f.length < 0.5 { f = flat(Vec3(x: 0, y: 1, z: 0)) }
+        return Vec3.cross(f, u).normalized
     }
 
     mutating func recenter() {

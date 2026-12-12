@@ -18,7 +18,7 @@ import { Hud } from "../hud.ts";
 import { CameraRig } from "../camera.ts";
 import { sfx, unlockAudio } from "../audio.ts";
 import { MotionAim } from "../../../controller/src/motion.ts";
-import { DEFAULT_RAISE_ANGLE, Stance } from "../../../shared/stance.ts";
+import { GUN_POSE, loadStance, saveStance } from "../../../shared/stance.ts";
 import { Matchmaker } from "./matchmaker.ts";
 import { MatchLink } from "./link.ts";
 import { COLORS, LOOKS, cleanName, cleanProfile, loadProfile, lookLabel, portrait, saveProfile } from "./profile.ts";
@@ -569,8 +569,8 @@ let kbHeld = false;
 
 // Raise to peek (same setting as the TV controller): raise the phone to stand up
 // and aim, lower it to duck, tap anywhere to fire.
-let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "button" ? "button" : "raise";
-const stance = new Stance(Number(localStorage.getItem("hh:raise")) || DEFAULT_RAISE_ANGLE);
+let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "raise" ? "raise" : "button";
+const stance = loadStance();
 const raiseOn = () => ctlMode === "raise" && motion.state === "on" && motion.hasTilt;
 let raisedHeld = false;
 let quiet = false;
@@ -620,12 +620,33 @@ function setCtl(m: "raise" | "button") {
 function renderCtl() {
   $("ctl-raise").setAttribute("aria-pressed", String(ctlMode === "raise"));
   $("ctl-button").setAttribute("aria-pressed", String(ctlMode === "button"));
+  $("pose-row").hidden = ctlMode !== "raise";
   $("ctl-note").textContent =
     ctlMode === "raise"
-      ? "Raise your phone to stand up and aim, lower it to duck, tap to fire."
-      : "Hold the button to peek and aim, release to fire.";
+      ? "Hold your phone like a gun to stand up and aim, point it down to duck, tap to fire."
+      : "Hold your phone like a gun, thumb on the button: hold to peek and aim, let go to fire.";
 }
 $("ctl-raise").onclick = () => setCtl("raise");
+let posing = false;
+$("set-pose").onclick = async () => {
+  await motion.ensurePermission();
+  if (posing || motion.state !== "on") return toast("Allow motion first");
+  posing = true;
+  for (const n of [3, 2, 1]) {
+    $("set-pose").textContent = `Hold your aim… ${n}`;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  stance.setPose(motion.up);
+  saveStance(stance);
+  posing = false;
+  $("set-pose").textContent = "Set my aim pose";
+  toast("Aim pose saved");
+};
+$("reset-pose").onclick = () => {
+  stance.setPose(GUN_POSE);
+  saveStance(stance);
+  toast("Back to the gun grip");
+};
 $("ctl-button").onclick = () => setCtl("button");
 renderCtl();
 
@@ -715,11 +736,11 @@ function updatePeekButton() {
   let hint = "";
   peek.classList.toggle("held", raiseOn() ? raisedHeld : held);
   if (raiseOn() && shooting) {
-    label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "TAP TO FIRE" : "RAISE TO AIM";
-    hint = me.aiming ? "turn the phone to aim · lower to duck" : "lift your phone up like a camera";
+    label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "TAP TO FIRE" : "POINT TO AIM";
+    hint = me.aiming ? "move the phone to aim · point down to duck" : "hold your phone out like a gun";
   } else if (raiseOn() && hiding) {
     label = raisedHeld ? "PEEKING!" : "DUCKED";
-    hint = raisedHeld ? "lower your phone to duck" : "raise to peek and bait a shot (+1 bullet)";
+    hint = raisedHeld ? "point it down to duck" : "point it up to peek and bait a shot (+1 bullet)";
   } else if (shooting) {
     label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "RELEASE TO FIRE" : "HOLD TO AIM";
     hint = me.aiming ? "drag or turn the phone to aim" : `${game.ammo} shot${game.ammo === 1 ? "" : "s"} left`;

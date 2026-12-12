@@ -82,7 +82,7 @@ struct RaisePanel: View {
 
     private var label: String {
         switch role {
-        case .shoot: return model.held ? "TAP TO FIRE" : "RAISE TO AIM"
+        case .shoot: return model.held ? "TAP TO FIRE" : "POINT TO AIM"
         case .hide: return model.held ? "PEEKING!" : "DUCKED"
         case .wait: return "WAIT"
         }
@@ -90,8 +90,8 @@ struct RaisePanel: View {
 
     private var hint: String {
         switch role {
-        case .shoot: return model.held ? "turn the phone to aim · lower to duck" : "lift your phone up like a camera"
-        case .hide: return model.held ? "lower your phone to duck" : "raise to peek and bait a shot"
+        case .shoot: return model.held ? "move the phone to aim · point down to duck" : "point your phone at the TV like a gun"
+        case .hide: return model.held ? "point it down to duck" : "point it up to peek and bait a shot"
         case .wait: return ""
         }
     }
@@ -120,7 +120,7 @@ struct RaisePanel: View {
                 Text(hint)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
-                TiltMeter(tilt: model.tilt, upAt: model.raiseAngle, raised: model.raised)
+                TiltMeter(away: model.tilt, duckAt: model.duckAngle, raised: model.raised)
                     .frame(height: 10)
                     .padding(.horizontal, 28)
                     .padding(.top, 6)
@@ -136,10 +136,10 @@ struct RaisePanel: View {
     }
 }
 
-/// How upright the phone is, with a mark at the raise angle.
+/// How far the phone is from the aim pose, with a mark at the duck angle.
 struct TiltMeter: View {
-    let tilt: Double
-    let upAt: Double
+    let away: Double
+    let duckAt: Double
     let raised: Bool
 
     var body: some View {
@@ -148,9 +148,9 @@ struct TiltMeter: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.black.opacity(0.35))
                 Capsule().fill(raised ? Theme.ok : Color.white.opacity(0.6))
-                    .frame(width: w * min(1, max(0, tilt / 110)))
+                    .frame(width: w * min(1, max(0, away / 90)))
                 Rectangle().fill(.white).frame(width: 3, height: g.size.height + 6)
-                    .offset(x: w * upAt / 110 - 1.5)
+                    .offset(x: w * duckAt / 90 - 1.5)
             }
         }
         .accessibilityHidden(true)
@@ -189,7 +189,7 @@ struct AimPadView: View {
     }
 }
 
-/// The big hold-to-peek / hold-to-aim, release-to-fire button.
+/// The thumb trigger: hold to peek / aim, release to fire.
 struct FireButton: View {
     @Environment(ControllerModel.self) private var model
     let role: Role

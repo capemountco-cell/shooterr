@@ -1,39 +1,43 @@
 import Foundation
 
-/// "Raise to peek": how upright the phone is decides whether your fighter is up or ducked.
+/// "Point to peek": how you hold the phone decides whether your fighter is up or ducked.
 /// Same rule as shared/stance.ts on the web.
 ///
-/// tilt = angle of the screen from lying flat (0° = flat, screen up; 90° = upright in
-/// front of your face like a camera viewfinder). Raised at `upAt` or more, ducked below
-/// `upAt - hysteresis`, so small wobbles don't flicker.
+/// The default aim pose is a gun grip: phone level, screen facing up, pointed at the TV
+/// (portrait or landscape). Point it down at the floor and you duck; bring it back to aim.
+/// Players with another grip record their own pose. We compare world "up" in device
+/// coordinates with the pose's: turning left/right to aim doesn't change that angle.
 struct StanceDetector: Equatable {
-    static let hysteresis = 14.0
-    static let defaultRaiseAngle = 62.0
+    static let defaultDuckAngle = 40.0
+    static let raiseMargin = 12.0
+    static let gunPose = Vec3(x: 0, y: 0, z: 1)
 
-    var upAt: Double
+    var duckAt: Double
+    private(set) var pose: Vec3
     private(set) var raised = false
-    private(set) var tilt = 0.0
+    /// How far the phone is from the aim pose, degrees.
+    private(set) var away = 0.0
 
-    init(upAt: Double = StanceDetector.defaultRaiseAngle) {
-        self.upAt = upAt
+    init(duckAt: Double = StanceDetector.defaultDuckAngle, pose: Vec3 = StanceDetector.gunPose) {
+        self.duckAt = duckAt
+        self.pose = pose.normalized
     }
 
-    /// Screen tilt in degrees from world "up" in device coordinates (z out of the screen).
-    static func screenTilt(_ up: Vec3) -> Double {
-        atan2((up.x * up.x + up.y * up.y).squareRoot(), up.z) * 180 / .pi
+    static func angle(_ a: Vec3, _ b: Vec3) -> Double {
+        let d = max(-1, min(1, Vec3.dot(a.normalized, b.normalized)))
+        return acos(d) * 180 / .pi
     }
 
     @discardableResult
     mutating func update(up: Vec3) -> Bool {
-        let t = Self.screenTilt(up)
-        guard t.isFinite else { return raised }
-        tilt = t
-        // face-down (past ~160°) is "phone put away", not raised
-        if raised {
-            raised = t > upAt - Self.hysteresis && t < 165
-        } else {
-            raised = t >= upAt && t < 150
-        }
+        let a = Self.angle(up, pose)
+        guard a.isFinite else { return raised }
+        away = a
+        raised = raised ? a < duckAt : a <= duckAt - Self.raiseMargin
         return raised
+    }
+
+    mutating func setPose(_ up: Vec3) {
+        pose = up.normalized
     }
 }

@@ -17,16 +17,18 @@ final class ControllerModel {
         }
     }
 
-    /// Raise the phone to peek/aim, lower it to duck, tap to fire (else: hold the button).
+    /// Point to peek: hold the phone like a gun to peek/aim, point it down to duck, tap to
+    /// fire. Off (default): the thumb trigger, hold to peek/aim and let go to fire.
     var raiseMode: Bool {
         didSet { store.raiseMode = raiseMode }
     }
-    var raiseAngle: Double {
+    var duckAngle: Double {
         didSet {
-            store.raiseAngle = raiseAngle
-            stance.upAt = raiseAngle
+            store.duckAngle = duckAngle
+            stance.duckAt = duckAngle
         }
     }
+    /// Degrees the phone is from your aim pose.
     private(set) var tilt = 0.0
     private(set) var raised = false
 
@@ -60,8 +62,8 @@ final class ControllerModel {
         sensitivity = store.sensitivity
         motion.sensitivity = store.sensitivity
         raiseMode = store.raiseMode
-        raiseAngle = store.raiseAngle
-        stance.upAt = store.raiseAngle
+        duckAngle = store.duckAngle
+        stance = StanceDetector(duckAt: store.duckAngle, pose: store.aimPose)
         if let last = store.lastRoom, Date().timeIntervalSince(last.at) < 3 * 3600 {
             codeInput = last.code
         }
@@ -147,6 +149,18 @@ final class ControllerModel {
         sendInput(force: true) // this release is the shot
     }
 
+    /// Record how this player holds the phone to aim (point to peek).
+    func setAimPose() {
+        stance.setPose(motion.up)
+        store.aimPose = stance.pose
+        haptics.fire()
+    }
+
+    func resetAimPose() {
+        stance.setPose(StanceDetector.gunPose)
+        store.aimPose = stance.pose
+    }
+
     func press() {
         if raiseActive {
             tapFire()
@@ -228,7 +242,7 @@ final class ControllerModel {
     private func updateStance(role: Role?, now: Double) {
         let was = stance.raised
         stance.update(up: motion.up)
-        if stance.tilt.rounded() != tilt.rounded() { tilt = stance.tilt }
+        if stance.away.rounded() != tilt.rounded() { tilt = stance.away }
         if stance.raised != raised { raised = stance.raised }
         guard raiseActive, view?.screen == .game else {
             if raiseMode && held && motion.state == .on {

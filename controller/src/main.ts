@@ -3,7 +3,7 @@ import { RelayClient, relayUrl } from "../../shared/relay-client.ts";
 import { RealtimeCtrl, useRealtime } from "../../shared/rt-transport.ts";
 import type { CtrlMsg, CtrlToServer, CtrlView, ServerToCtrl, Slot } from "../../shared/protocol.ts";
 import { MotionAim } from "./motion.ts";
-import { DEFAULT_RAISE_ANGLE, Stance } from "../../shared/stance.ts";
+import { GUN_POSE, loadStance, saveStance } from "../../shared/stance.ts";
 import { preventZoom } from "../../shared/no-zoom.ts";
 
 preventZoom();
@@ -24,10 +24,10 @@ let joining = false;
 const motion = new MotionAim();
 motion.sensitivity = Number(localStorage.getItem("hh:sens") ?? "1");
 
-// Controls: "raise" = raise the phone to peek/aim, lower it to duck, tap to fire.
+// Controls: "raise" = hold the phone like a gun to peek/aim, point it down to duck, tap to fire.
 // "button" = hold the big button to peek/aim, release to fire.
-let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "button" ? "button" : "raise";
-const stance = new Stance(Number(localStorage.getItem("hh:raise")) || DEFAULT_RAISE_ANGLE);
+let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "raise" ? "raise" : "button";
+const stance = loadStance();
 /** raise-to-peek is in effect (chosen, and the motion sensors are delivering) */
 const raiseOn = () => ctlMode === "raise" && motion.state === "on" && motion.hasTilt;
 
@@ -210,9 +210,9 @@ function loop() {
   updateStance();
   if (slot !== null && net.connected) sendInput();
   if (view?.screen === "game" && raiseOn()) {
-    const t = Math.max(0, Math.min(110, stance.tilt));
-    $("tilt-needle").style.width = `${(t / 110) * 100}%`;
-    $("tilt-mark").style.left = `${(stance.upAt / 110) * 100}%`;
+    const t = Math.max(0, Math.min(90, stance.away));
+    $("tilt-needle").style.width = `${(t / 90) * 100}%`;
+    $("tilt-mark").style.left = `${(stance.duckAt / 90) * 100}%`;
     $("tilt").classList.toggle("up", stance.raised);
   }
   if (view?.screen === "game") {
@@ -256,11 +256,35 @@ function setCtl(m: "raise" | "button") {
 }
 $("ctl-raise").addEventListener("click", () => setCtl("raise"));
 $("ctl-button").addEventListener("click", () => setCtl("button"));
-const raiseIn = $<HTMLInputElement>("raise");
-raiseIn.value = String(stance.upAt);
-raiseIn.addEventListener("input", () => {
-  stance.upAt = Number(raiseIn.value);
-  localStorage.setItem("hh:raise", raiseIn.value);
+const duckIn = $<HTMLInputElement>("duck");
+duckIn.value = String(stance.duckAt);
+duckIn.addEventListener("input", () => {
+  stance.duckAt = Number(duckIn.value);
+  saveStance(stance);
+  render();
+});
+// record the player's own aiming grip: hold it as you'd aim, we take it after a short count
+let posing = false;
+$("set-pose").addEventListener("click", async () => {
+  await motion.ensurePermission();
+  if (posing || motion.state !== "on") return render();
+  posing = true;
+  for (const n of [3, 2, 1]) {
+    $("set-pose").textContent = `Hold your aim… ${n}`;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  stance.setPose(motion.up);
+  saveStance(stance);
+  posing = false;
+  $("set-pose").textContent = "Set my aim pose";
+  navigator.vibrate?.(30);
+  toast("Aim pose saved");
+  render();
+});
+$("reset-pose").addEventListener("click", () => {
+  stance.setPose(GUN_POSE);
+  saveStance(stance);
+  toast("Back to the gun grip");
   render();
 });
 const sens = $<HTMLInputElement>("sens");
@@ -313,12 +337,12 @@ function render() {
     $("ctl-raise").setAttribute("aria-pressed", String(ctlMode === "raise"));
     $("ctl-button").setAttribute("aria-pressed", String(ctlMode === "button"));
     $("raise-row").style.display = ctlMode === "raise" ? "flex" : "none";
-    $("raise-val").textContent = `${stance.upAt}°`;
+    $("raise-val").textContent = `${stance.duckAt}°`;
     $("motion-note").textContent =
       ctlMode === "raise"
         ? motion.state === "on"
           ? motion.hasTilt
-            ? `Raise to peek is on. Tilt now: ${Math.round((stance.update(motion.up), stance.tilt))}°`
+            ? `Motion controls on. ${(stance.update(motion.up), stance.raised) ? "Aiming" : "Ducked"} · ${Math.round(stance.away)}° from your aim pose`
             : "Waiting for the motion sensor…"
           : motion.state === "off"
             ? "Tap to allow motion. Until then the button works as usual."
@@ -327,8 +351,8 @@ function render() {
     $<HTMLButtonElement>("motion").style.display = motion.state === "on" ? "none" : "block";
     $("rules").textContent =
       ctlMode === "raise"
-        ? "Raise your phone like a camera to stand up and aim; turn it to aim. Tap the screen to fire. Lower it to duck. 3 shots, 5 seconds. Peek while they shoot and dodge to earn a bonus bullet."
-        : "Hold the button to peek. While shooting, aim by turning the phone or dragging your thumb, release to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.";
+        ? "Hold your phone like a gun, pointed at the TV, to stand up and aim; turn it to aim. Tap the screen to fire. Point it down at the floor to duck. 3 shots, 5 seconds. Peek while they shoot and dodge to earn a bonus bullet."
+        : "Hold your phone like a gun, thumb on the big button. Hold to peek; while shooting, move the phone to aim and let go to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.";
     return;
   }
   if (v.screen === "game") {
@@ -345,16 +369,16 @@ function render() {
     $("s-game").classList.toggle("raise", r);
     if (r) {
       $("fire-label").textContent =
-        v.role === "shoot" ? (held ? "TAP TO FIRE" : "RAISE TO AIM") : v.role === "hide" ? (held ? "PEEKING!" : "DUCKED") : "WAIT";
+        v.role === "shoot" ? (held ? "TAP TO FIRE" : "POINT TO AIM") : v.role === "hide" ? (held ? "PEEKING!" : "DUCKED") : "WAIT";
       $("fire-hint").textContent =
         v.role === "shoot"
           ? held
-            ? "turn the phone to aim · lower to duck"
-            : "lift your phone up like a camera"
+            ? "move the phone to aim · point down to duck"
+            : "point your phone at the TV like a gun"
           : v.role === "hide"
             ? held
-              ? "lower your phone to duck"
-              : "raise to peek and bait a shot"
+              ? "point it down to duck"
+              : "point it up to peek and bait a shot"
             : "";
     } else {
       $("fire-label").textContent =

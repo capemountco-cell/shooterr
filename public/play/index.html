@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Highrise Holdout · Controller</title>
     <link rel="icon" href="/play/art/icon.webp" />
-    <script type="module" crossorigin src="/play/assets/index-B0f-tjKt.js"></script>
-    <link rel="stylesheet" crossorigin href="/play/assets/index-D6hZHKY2.css">
+    <script type="module" crossorigin src="/play/assets/index-O5ylHcdr.js"></script>
+    <link rel="stylesheet" crossorigin href="/play/assets/index-COGsSYwK.css">
   </head>
   <body>
     <div id="app">
@@ -47,12 +47,15 @@
         <p id="guest-wait" class="muted">Waiting for P1 to pick a mode…</p>
         <div class="card motion">
           <div class="seg" role="group" aria-label="Controls">
-            <button id="ctl-raise" class="seg-btn" aria-pressed="true">Raise phone</button>
-            <button id="ctl-button" class="seg-btn" aria-pressed="false">Hold button</button>
+            <button id="ctl-button" class="seg-btn" aria-pressed="true">Thumb trigger</button>
+            <button id="ctl-raise" class="seg-btn" aria-pressed="false">Point to peek</button>
           </div>
           <button id="motion" class="btn">Enable motion controls</button>
           <p id="motion-note" class="muted small"></p>
-          <label class="small" id="raise-row">Raise angle <span id="raise-val"></span> <input id="raise" type="range" min="40" max="80" step="2" value="62" /></label>
+          <div id="raise-row" class="pose">
+            <label class="small">Point down this far to duck: <span id="raise-val"></span> <input id="duck" type="range" min="20" max="70" step="2" value="40" /></label>
+            <div class="row"><button id="set-pose" class="btn">Set my aim pose</button><button id="reset-pose" class="btn">Gun grip</button></div>
+          </div>
           <label class="small">Aim sensitivity <input id="sens" type="range" min="0.4" max="2" step="0.1" value="1" /></label>
         </div>
         <p class="muted small rules" id="rules"></p>

@@ -75,3 +75,4 @@ input:not([type]) , input[maxlength] { font-size: 24px; padding: 12px 14px; bord
 #tilt-needle { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; background: var(--muted); transition: width 0.06s linear; }
 #tilt.up #tilt-needle { background: var(--ok); }
 #s-game.raise #pad { display: none; }
+#raise-row { flex-direction: column; gap: 10px; }

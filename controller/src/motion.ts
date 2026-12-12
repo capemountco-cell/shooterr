@@ -85,15 +85,8 @@ export class MotionAim {
       const w = { x: r.beta, y: r.gamma, z: r.alpha };
       const u = this.up;
       const yawRate = w.x * u.x + w.y * u.y + w.z * u.z;
-      // horizontal right axis = device x with its vertical component removed
-      let rx = 1 - u.x * u.x,
-        ry = -u.x * u.y,
-        rz = -u.x * u.z;
-      const len = Math.hypot(rx, ry, rz) || 1;
-      rx /= len;
-      ry /= len;
-      rz /= len;
-      const pitchRate = w.x * rx + w.y * ry + w.z * rz;
+      const ax = pitchAxis(u);
+      const pitchRate = w.x * ax.x + w.y * ax.y + w.z * ax.z;
       this.yaw += yawRate * dt;
       this.pitch += pitchRate * dt;
       if (!this.gotSample && (r.alpha || r.beta || r.gamma)) {
@@ -121,4 +114,23 @@ export class MotionAim {
     // turning left is a positive rotation about "up", so negate for +x = right
     return { x: (-this.yaw / YAW_RANGE) * k, y: (this.pitch / PITCH_RANGE) * k };
   }
+}
+
+type V = { x: number; y: number; z: number };
+/**
+ * The horizontal axis that tips your aim up and down. "Forward" is where the phone
+ * points: out of the back camera when it's upright (camera / two-handed landscape
+ * grip), or out of the top edge when it's held flat like a gun. Pitch is rotation
+ * about forward × up. Same maths in ios/…/AimMath.swift.
+ */
+export function pitchAxis(u: V): V {
+  const flat = (v: V): V => {
+    const d = v.x * u.x + v.y * u.y + v.z * u.z;
+    return { x: v.x - d * u.x, y: v.y - d * u.y, z: v.z - d * u.z };
+  };
+  let f = flat({ x: 0, y: 0, z: -1 });
+  if (Math.hypot(f.x, f.y, f.z) < 0.5) f = flat({ x: 0, y: 1, z: 0 });
+  const a = { x: f.y * u.z - f.z * u.y, y: f.z * u.x - f.x * u.z, z: f.x * u.y - f.y * u.x };
+  const l = Math.hypot(a.x, a.y, a.z) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
 }
