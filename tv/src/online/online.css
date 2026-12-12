@@ -185,3 +185,7 @@ h2 { margin: 0; font-family: var(--display); font-size: 28px; font-weight: 400; 
   #pad { position: absolute; right: 0; bottom: 0; height: 62%; width: 34%; padding: 10px; background: none; z-index: 5; }
   #peek { background: #1d222dcc; }
 }
+
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--panel); padding: 4px; border-radius: 14px; }
+.seg-btn { height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--muted) !important; font-size: 15px; font-weight: 800; }
+.seg-btn[aria-pressed="true"] { background: var(--accent); color: #1a1200 !important; }

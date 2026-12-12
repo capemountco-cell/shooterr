@@ -18,6 +18,7 @@ import { Hud } from "../hud.ts";
 import { CameraRig } from "../camera.ts";
 import { sfx, unlockAudio } from "../audio.ts";
 import { MotionAim } from "../../../controller/src/motion.ts";
+import { DEFAULT_RAISE_ANGLE, Stance } from "../../../shared/stance.ts";
 import { Matchmaker } from "./matchmaker.ts";
 import { MatchLink } from "./link.ts";
 import { COLORS, LOOKS, cleanName, cleanProfile, loadProfile, lookLabel, portrait, saveProfile } from "./profile.ts";
@@ -304,6 +305,7 @@ function onLink(ev: string, m: any) {
       if (role === "host") {
         const p = game.players[1];
         p.held = m.h === 1;
+        p.quiet = m.q === 1;
         p.aimX = clamp(Number(m.x) || 0, -1, 1);
         p.aimY = clamp(Number(m.y) || 0, -1, 1);
       }
@@ -565,10 +567,73 @@ let dragStart: { x: number; y: number } | null = null;
 let drag = { x: 0, y: 0 };
 let kbHeld = false;
 
+// Raise to peek (same setting as the TV controller): raise the phone to stand up
+// and aim, lower it to duck, tap anywhere to fire.
+let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "button" ? "button" : "raise";
+const stance = new Stance(Number(localStorage.getItem("hh:raise")) || DEFAULT_RAISE_ANGLE);
+const raiseOn = () => ctlMode === "raise" && motion.state === "on" && motion.hasTilt;
+let raisedHeld = false;
+let quiet = false;
+let fireGapUntil = 0;
+function updateStance(now: number) {
+  if (!raiseOn() || screen !== "game") {
+    raisedHeld = false;
+    return;
+  }
+  const was = stance.raised;
+  const up = stance.update(motion.up);
+  if (up && !was) {
+    motion.recenter();
+    navigator.vibrate?.(12);
+  }
+  const live = game.phase === "turn" || game.phase === "intro";
+  const want = up && live && now >= fireGapUntil;
+  if (want !== raisedHeld) {
+    raisedHeld = want;
+    quiet = !up; // lowering ducks, never fires
+    sendInput(true);
+  }
+}
+function tapFire(e: PointerEvent) {
+  if (!raiseOn()) return false;
+  e.preventDefault();
+  unlockAudio();
+  if (game.shooter === mySlot && raisedHeld) {
+    fireGapUntil = performance.now() + 280;
+    raisedHeld = false;
+    quiet = false;
+    navigator.vibrate?.(20);
+    sendInput(true);
+  }
+  return true;
+}
+$("stage").addEventListener("pointerdown", (e) => {
+  if ((e.target as HTMLElement).closest("button")) return;
+  tapFire(e);
+});
+function setCtl(m: "raise" | "button") {
+  ctlMode = m;
+  localStorage.setItem("hh:ctl", m);
+  if (m === "raise") motion.ensurePermission();
+  renderCtl();
+}
+function renderCtl() {
+  $("ctl-raise").setAttribute("aria-pressed", String(ctlMode === "raise"));
+  $("ctl-button").setAttribute("aria-pressed", String(ctlMode === "button"));
+  $("ctl-note").textContent =
+    ctlMode === "raise"
+      ? "Raise your phone to stand up and aim, lower it to duck, tap to fire."
+      : "Hold the button to peek and aim, release to fire.";
+}
+$("ctl-raise").onclick = () => setCtl("raise");
+$("ctl-button").onclick = () => setCtl("button");
+renderCtl();
+
 peek.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   unlockAudio();
   motion.ensurePermission();
+  if (tapFire(e)) return;
   if (held) return;
   peek.setPointerCapture(e.pointerId);
   held = true;
@@ -614,7 +679,7 @@ window.addEventListener("keyup", (e) => {
 
 function localAim() {
   const m = motion.offset();
-  return { h: held || kbHeld, x: clamp(m.x + drag.x, -1, 1), y: clamp(m.y + drag.y, -1, 1) };
+  return { h: raiseOn() && screen === "game" ? raisedHeld || kbHeld : held || kbHeld, x: clamp(m.x + drag.x, -1, 1), y: clamp(m.y + drag.y, -1, 1) };
 }
 
 let lastIn = { h: false, x: 9, y: 9, at: 0 };
@@ -624,7 +689,7 @@ function sendInput(force = false) {
   const now = performance.now();
   const changed = a.h !== lastIn.h || Math.abs(a.x - lastIn.x) > 0.004 || Math.abs(a.y - lastIn.y) > 0.004;
   if (!force && (!changed ? now - lastIn.at < 250 : now - lastIn.at < 50)) return;
-  link.send("in", { h: a.h ? 1 : 0, x: +a.x.toFixed(3), y: +a.y.toFixed(3) });
+  link.send("in", { h: a.h ? 1 : 0, x: +a.x.toFixed(3), y: +a.y.toFixed(3), ...(!a.h && quiet ? { q: 1 } : {}) });
   lastIn = { ...a, at: now };
 }
 
@@ -648,7 +713,14 @@ function updatePeekButton() {
   const me = game.players[mySlot];
   let label = "WAIT";
   let hint = "";
-  if (shooting) {
+  peek.classList.toggle("held", raiseOn() ? raisedHeld : held);
+  if (raiseOn() && shooting) {
+    label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "TAP TO FIRE" : "RAISE TO AIM";
+    hint = me.aiming ? "turn the phone to aim · lower to duck" : "lift your phone up like a camera";
+  } else if (raiseOn() && hiding) {
+    label = raisedHeld ? "PEEKING!" : "DUCKED";
+    hint = raisedHeld ? "lower your phone to duck" : "raise to peek and bait a shot (+1 bullet)";
+  } else if (shooting) {
     label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "RELEASE TO FIRE" : "HOLD TO AIM";
     hint = me.aiming ? "drag or turn the phone to aim" : `${game.ammo} shot${game.ammo === 1 ? "" : "s"} left`;
   } else if (hiding) {
@@ -670,21 +742,23 @@ function frame(now: number) {
   matchedTick(now);
 
   if (screen === "game" && game.inMatch) {
+    updateStance(now);
     // local input drives my fighter
     const a = localAim();
     const p = game.players[mySlot];
     p.held = a.h;
+    p.quiet = !a.h && quiet;
     p.aimX = a.x;
     p.aimY = a.y;
     sendInput();
 
     // the opponent's silence: pause (host) and flag lag; give up after a while
-    const quiet = link ? now - link.lastHeard : 0;
+    const silent = link ? now - link.lastHeard : 0;
     if (role !== "solo") {
-      $("lag").hidden = quiet < 1200;
-      $("lag").textContent = quiet > 3000 ? "opponent not responding…" : `${Math.round(link?.rtt ?? 0)} ms · lag`;
-      if (role === "host") game.paused = game.phase !== "matchEnd" && (quiet > 2500 || !link);
-      if (quiet > 12_000 && link) opponentLeft(false);
+      $("lag").hidden = silent < 1200;
+      $("lag").textContent = silent > 3000 ? "opponent not responding…" : `${Math.round(link?.rtt ?? 0)} ms · lag`;
+      if (role === "host") game.paused = game.phase !== "matchEnd" && (silent > 2500 || !link);
+      if (silent > 12_000 && link) opponentLeft(false);
     } else $("lag").hidden = true;
 
     game.update(dt);

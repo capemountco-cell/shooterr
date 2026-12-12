@@ -29,6 +29,17 @@ struct Store {
         nonmutating set { defaults.set(newValue, forKey: "hh.sens") }
     }
 
+    /// Raise to peek (true) or hold the button (false).
+    var raiseMode: Bool {
+        get { defaults.object(forKey: "hh.raise.on") as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: "hh.raise.on") }
+    }
+
+    var raiseAngle: Double {
+        get { defaults.object(forKey: "hh.raise.angle") as? Double ?? StanceDetector.defaultRaiseAngle }
+        nonmutating set { defaults.set(newValue, forKey: "hh.raise.angle") }
+    }
+
     func pid(for code: String) -> String? {
         defaults.string(forKey: "hh.pid.\(code)")
     }

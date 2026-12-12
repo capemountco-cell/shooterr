@@ -17,7 +17,10 @@ export class MotionAim {
   sensitivity = 1;
   onChange?: (s: State) => void;
 
-  private up = { x: 0, y: 1, z: 0 }; // world up in device coords
+  /** world up in device coords (z out of the screen), from deviceorientation */
+  up = { x: 0, y: 1, z: 0 };
+  /** true once an orientation sample has arrived (raise-to-peek needs it) */
+  hasTilt = false;
   private yaw = 0; // accumulated degrees since recenter
   private pitch = 0;
   private lastT = 0;
@@ -67,6 +70,10 @@ export class MotionAim {
       const b = (e.beta * Math.PI) / 180;
       const g = (e.gamma * Math.PI) / 180;
       this.up = { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
+      if (!this.hasTilt) {
+        this.hasTilt = true;
+        this.onChange?.(this.state);
+      }
     });
     window.addEventListener("devicemotion", (e) => {
       const r = e.rotationRate;

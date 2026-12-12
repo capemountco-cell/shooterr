@@ -123,6 +123,7 @@ function applyInputs() {
     const kb = kbHeld[p.slot]!;
     const padHeld = !!pad?.connected && pad.held;
     p.held = kb || padHeld;
+    p.quiet = !kb && !!pad?.quiet;
     if (padHeld) {
       p.aimX = pad!.x;
       p.aimY = pad!.y;

@@ -57,6 +57,35 @@ struct LobbyView: View {
 
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
+                        Text("Controls").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Picker("Controls", selection: $model.raiseMode) {
+                            Text("Raise phone").tag(true)
+                            Text("Hold button").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        if model.raiseMode {
+                            Text(model.motionOn
+                                ? "Raise your phone like a camera to stand up and aim. Lower it to duck. Tap the screen to fire."
+                                : "No motion sensor found, so the hold button is used.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                            HStack {
+                                Text("Raise angle").font(.system(size: 14)).foregroundStyle(Theme.ink)
+                                Spacer()
+                                Text("\(Int(model.raiseAngle))° · now \(Int(model.tilt.rounded()))°")
+                                    .font(.system(size: 14).monospacedDigit())
+                                    .foregroundStyle(model.raised ? Theme.ok : Theme.muted)
+                            }
+                            Slider(value: $model.raiseAngle, in: 40...80, step: 2)
+                                .accessibilityLabel("Raise angle")
+                            TiltMeter(tilt: model.tilt, upAt: model.raiseAngle, raised: model.raised)
+                                .frame(height: 10)
+                        }
+                    }
+                }
+
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
                             Image(systemName: model.motionOn ? "gyroscope" : "hand.draw")
                                 .foregroundStyle(Theme.accent)
@@ -81,7 +110,9 @@ struct LobbyView: View {
                     }
                 }
 
-                Text("Hold the button to peek. While shooting, aim by turning the phone or dragging your thumb, release to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
+                Text(model.raiseMode
+                    ? "Raise the phone to peek and aim, lower it to duck, tap to fire. 3 shots, 5 seconds. Peek while they shoot and dodge to earn bonus bullets."
+                    : "Hold the button to peek. While shooting, aim by turning the phone or dragging your thumb, release to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
             }

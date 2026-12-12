@@ -39,6 +39,8 @@ export interface Player {
   bonus: number;
   // input (written by phone/keyboard/bot every frame)
   held: boolean;
+  /** releasing now ducks without firing (raise-to-peek: the phone was lowered) */
+  quiet?: boolean;
   aimX: number;
   aimY: number;
   // derived
@@ -246,7 +248,7 @@ export class Game {
           sh.aimStart = this.time;
         } else if (!sh.held && sh.aiming) {
           sh.aiming = false;
-          if (this.time - sh.aimStart >= MIN_AIM_TIME) this.fire();
+          if (!sh.quiet && this.time - sh.aimStart >= MIN_AIM_TIME) this.fire();
         }
         if (this.phase !== "turn") break; // fire() may have ended the round
         if (this.ammo <= 0 && this.time - this.lastShotAt > 0.5) this.setPhase("post");

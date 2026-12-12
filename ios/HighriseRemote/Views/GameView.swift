@@ -49,10 +49,111 @@ struct GameView: View {
                 .frame(height: 140)
                 .opacity(view.role == .shoot ? 1 : 0)
 
-            FireButton(role: view.role)
+            if model.raiseActive {
+                RaisePanel(role: view.role)
+            } else {
+                FireButton(role: view.role)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
+        .contentShape(Rectangle())
+        // raise mode: the whole screen is the trigger, fired on touch-down for speed
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !touching {
+                        touching = true
+                        model.tapFire()
+                    }
+                }
+                .onEnded { _ in touching = false },
+            including: model.raiseActive ? .all : .subviews
+        )
+    }
+
+    @State private var touching = false
+}
+
+/// Raise-to-peek status: what you're doing and how upright the phone is.
+struct RaisePanel: View {
+    @Environment(ControllerModel.self) private var model
+    let role: Role
+
+    private var label: String {
+        switch role {
+        case .shoot: return model.held ? "TAP TO FIRE" : "RAISE TO AIM"
+        case .hide: return model.held ? "PEEKING!" : "DUCKED"
+        case .wait: return "WAIT"
+        }
+    }
+
+    private var hint: String {
+        switch role {
+        case .shoot: return model.held ? "turn the phone to aim · lower to duck" : "lift your phone up like a camera"
+        case .hide: return model.held ? "lower your phone to duck" : "raise to peek and bait a shot"
+        case .wait: return ""
+        }
+    }
+
+    private var fill: AnyShapeStyle {
+        switch role {
+        case .shoot:
+            return AnyShapeStyle(RadialGradient(colors: [Theme.shootTop, Theme.shootBottom], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 320))
+        case .hide:
+            return AnyShapeStyle(RadialGradient(colors: [Theme.hideTop, Theme.hideBottom], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 320))
+        case .wait:
+            return AnyShapeStyle(Theme.raised)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Theme.radiusFire, style: .continuous).fill(fill)
+            VStack(spacing: 10) {
+                Text(label)
+                    .font(.system(size: 30, weight: .black))
+                    .tracking(1.4)
+                    .foregroundStyle(role == .wait ? Theme.muted : .white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text(hint)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                TiltMeter(tilt: model.tilt, upAt: model.raiseAngle, raised: model.raised)
+                    .frame(height: 10)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 6)
+            }
+            .padding(.horizontal, 16)
+        }
+        .brightness(model.held ? 0.12 : 0)
+        .animation(.easeOut(duration: 0.08), value: model.held)
+        .frame(minHeight: 180)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.tapFire() }
+    }
+}
+
+/// How upright the phone is, with a mark at the raise angle.
+struct TiltMeter: View {
+    let tilt: Double
+    let upAt: Double
+    let raised: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.black.opacity(0.35))
+                Capsule().fill(raised ? Theme.ok : Color.white.opacity(0.6))
+                    .frame(width: w * min(1, max(0, tilt / 110)))
+                Rectangle().fill(.white).frame(width: 3, height: g.size.height + 6)
+                    .offset(x: w * upAt / 110 - 1.5)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

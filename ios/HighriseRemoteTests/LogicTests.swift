@@ -185,3 +185,34 @@ final class ProtocolTests: XCTestCase {
         XCTAssertNil(reply.join_ref)
     }
 }
+
+final class StanceTests: XCTestCase {
+    private func up(tiltDegrees t: Double) -> Vec3 {
+        // portrait phone pitched back from flat by t degrees
+        let r = t * .pi / 180
+        return Vec3(x: 0, y: sin(r), z: cos(r))
+    }
+
+    func testTiltAngles() {
+        XCTAssertEqual(StanceDetector.screenTilt(Vec3(x: 0, y: 0, z: 1)), 0, accuracy: 0.01)
+        XCTAssertEqual(StanceDetector.screenTilt(Vec3(x: 0, y: 1, z: 0)), 90, accuracy: 0.01)
+        XCTAssertEqual(StanceDetector.screenTilt(Vec3(x: 1, y: 0, z: 0)), 90, accuracy: 0.01) // landscape upright
+    }
+
+    func testRaiseAndLowerWithHysteresis() {
+        var s = StanceDetector(upAt: 62)
+        XCTAssertFalse(s.update(up: up(tiltDegrees: 40))) // normal reading angle: ducked
+        XCTAssertFalse(s.update(up: up(tiltDegrees: 60)))
+        XCTAssertTrue(s.update(up: up(tiltDegrees: 70))) // raised
+        XCTAssertTrue(s.update(up: up(tiltDegrees: 52))) // wobble down: still up
+        XCTAssertFalse(s.update(up: up(tiltDegrees: 45))) // lowered: duck
+        XCTAssertTrue(s.update(up: up(tiltDegrees: 100))) // tilted back past vertical still counts
+    }
+
+    func testQuietReleaseIsEncoded() {
+        let m = CtrlMsg.input(seq: 3, held: false, x: 0, y: 0, ct: 1, quiet: true).json
+        XCTAssertEqual(m["q"]?.int, 1)
+        XCTAssertNil(CtrlMsg.input(seq: 4, held: false, x: 0, y: 0, ct: 1).json["q"])
+        XCTAssertNil(CtrlMsg.input(seq: 5, held: true, x: 0, y: 0, ct: 1, quiet: true).json["q"])
+    }
+}

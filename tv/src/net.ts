@@ -7,6 +7,7 @@ export class PadState {
   connected = false;
   name = "";
   held = false;
+  quiet = false;
   x = 0;
   y = 0;
   seq = 0;
@@ -25,6 +26,7 @@ export class PadState {
     if (this.seq && m.s !== this.seq + 1) this.gaps++;
     this.seq = m.s;
     this.held = m.h === 1;
+    this.quiet = m.q === 1;
     this.x = m.x;
     this.y = m.y;
     this.lastInputAt = recvAt;
