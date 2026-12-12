@@ -20,7 +20,8 @@ export class Hud {
     this.lastCode = code;
     $("code").textContent = code || "····";
     if (!code) return;
-    const url = `${controllerOrigin.replace(/\/$/, "")}/?c=${code}${extra}`;
+    const base = controllerOrigin.replace(/\/$/, "");
+    const url = `${base}${base.endsWith(".html") ? "" : "/"}?c=${code}${extra}`;
     $("join-url").textContent = url;
     await QRCode.toCanvas($("qr") as HTMLCanvasElement, url, { margin: 1, width: 360, color: { dark: "#111111", light: "#ffffff" } });
   }
