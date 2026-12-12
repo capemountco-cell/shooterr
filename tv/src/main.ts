@@ -37,7 +37,7 @@ const debug = new DebugOverlay();
 const controllerOrigin =
   params.get("ctrl") ??
   import.meta.env["VITE_CONTROLLER_URL"] ??
-  (import.meta.env.DEV ? __DEV_CONTROLLER_ORIGIN__ : `${location.origin}/play`);
+  (import.meta.env.DEV ? __DEV_CONTROLLER_ORIGIN__ : `${location.origin}/play/index.html`);
 // pass an explicit ?transport= on to the phones so both ends talk over the same thing
 const joinExtra = params.get("transport") ? `&transport=${params.get("transport")}` : "";
 
