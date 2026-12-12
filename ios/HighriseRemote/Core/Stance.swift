@@ -1,43 +1,37 @@
 import Foundation
 
-/// "Point to peek": how you hold the phone decides whether your fighter is up or ducked.
-/// Same rule as shared/stance.ts on the web.
+/// Pistol grip: palm and thumb hold the phone, the index finger on the screen is the
+/// trigger, and the top edge is the barrel, pointed at the TV (screen up or sideways).
 ///
-/// The default aim pose is a gun grip: phone level, screen facing up, pointed at the TV
-/// (portrait or landscape). Point it down at the floor and you duck; bring it back to aim.
-/// Players with another grip record their own pose. We compare world "up" in device
-/// coordinates with the pose's: turning left/right to aim doesn't change that angle.
+/// "Point to peek" decides up/ducked from where the barrel points: level or above = up and
+/// aiming; pointed down at the floor past `duckAt` degrees = ducked. Turning to aim or
+/// rolling the phone in your hand never changes it. Same rule as shared/stance.ts.
 struct StanceDetector: Equatable {
     static let defaultDuckAngle = 40.0
     static let raiseMargin = 12.0
-    static let gunPose = Vec3(x: 0, y: 0, z: 1)
 
     var duckAt: Double
-    private(set) var pose: Vec3
     private(set) var raised = false
-    /// How far the phone is from the aim pose, degrees.
+    /// How far the barrel points below level, degrees (0 when level or above).
     private(set) var away = 0.0
 
-    init(duckAt: Double = StanceDetector.defaultDuckAngle, pose: Vec3 = StanceDetector.gunPose) {
+    init(duckAt: Double = StanceDetector.defaultDuckAngle) {
         self.duckAt = duckAt
-        self.pose = pose.normalized
     }
 
-    static func angle(_ a: Vec3, _ b: Vec3) -> Double {
-        let d = max(-1, min(1, Vec3.dot(a.normalized, b.normalized)))
-        return acos(d) * 180 / .pi
+    /// Degrees the top edge (device +y) points above the horizon.
+    static func barrelElevation(up: Vec3) -> Double {
+        let l = up.length
+        guard l > 1e-9 else { return .nan }
+        return asin(max(-1, min(1, up.y / l))) * 180 / .pi
     }
 
     @discardableResult
     mutating func update(up: Vec3) -> Bool {
-        let a = Self.angle(up, pose)
-        guard a.isFinite else { return raised }
-        away = a
-        raised = raised ? a < duckAt : a <= duckAt - Self.raiseMargin
+        let el = Self.barrelElevation(up: up)
+        guard el.isFinite else { return raised }
+        away = max(0, -el)
+        raised = raised ? away < duckAt : away <= duckAt - Self.raiseMargin
         return raised
-    }
-
-    mutating func setPose(_ up: Vec3) {
-        pose = up.normalized
     }
 }

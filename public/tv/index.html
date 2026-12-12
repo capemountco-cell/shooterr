@@ -5,11 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Highrise Holdout</title>
     <link rel="icon" href="/tv/art/icon.webp" />
-    <script type="module" crossorigin src="/tv/assets/main-C4omOgwT.js"></script>
-    <link rel="modulepreload" crossorigin href="/tv/assets/audio-BY34rUvA.js">
-    <link rel="stylesheet" crossorigin href="/tv/assets/audio-BTz3Stah.css">
+    <script type="module" crossorigin src="/tv/assets/main-BKMEBFTU.js"></script>
+    <link rel="modulepreload" crossorigin href="/tv/assets/audio-DHc5odZ6.js">
+    <link rel="stylesheet" crossorigin href="/tv/assets/audio-2VKKkCH6.css">
   </head>
   <body>
+    <!-- Opened on a phone: ask how to play. Either/or, nothing is picked for you. -->
+    <div id="choose" hidden>
+      <div class="choose-box">
+        <h1 class="shout">Highrise Holdout</h1>
+        <p>How do you want to play?</p>
+        <a id="choose-online" class="choose-btn online" href="./online.html"><b class="shout">Play online</b><span>Find someone looking for a match right now</span></a>
+        <a id="choose-tv" class="choose-btn tv" href="#"><b class="shout">Join a TV game</b><span>Use this phone as the controller for a TV or laptop</span></a>
+        <button id="choose-screen" class="choose-link">Use this screen as the TV</button>
+      </div>
+    </div>
     <canvas id="gl"></canvas>
 
     <div id="scope"><div class="reticle"></div></div>

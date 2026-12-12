@@ -18,7 +18,7 @@ import { Hud } from "../hud.ts";
 import { CameraRig } from "../camera.ts";
 import { sfx, unlockAudio } from "../audio.ts";
 import { MotionAim } from "../../../controller/src/motion.ts";
-import { GUN_POSE, loadStance, saveStance } from "../../../shared/stance.ts";
+import { loadStance } from "../../../shared/stance.ts";
 import { Matchmaker } from "./matchmaker.ts";
 import { MatchLink } from "./link.ts";
 import { COLORS, LOOKS, cleanName, cleanProfile, loadProfile, lookLabel, portrait, saveProfile } from "./profile.ts";
@@ -607,10 +607,6 @@ function tapFire(e: PointerEvent) {
   }
   return true;
 }
-$("stage").addEventListener("pointerdown", (e) => {
-  if ((e.target as HTMLElement).closest("button")) return;
-  tapFire(e);
-});
 function setCtl(m: "raise" | "button") {
   ctlMode = m;
   localStorage.setItem("hh:ctl", m);
@@ -620,43 +616,27 @@ function setCtl(m: "raise" | "button") {
 function renderCtl() {
   $("ctl-raise").setAttribute("aria-pressed", String(ctlMode === "raise"));
   $("ctl-button").setAttribute("aria-pressed", String(ctlMode === "button"));
-  $("pose-row").hidden = ctlMode !== "raise";
   $("ctl-note").textContent =
     ctlMode === "raise"
-      ? "Hold your phone like a gun to stand up and aim, point it down to duck, tap to fire."
-      : "Hold your phone like a gun, thumb on the button: hold to peek and aim, let go to fire.";
+      ? "Hold your phone like a pistol, top edge at the target, to stand up and aim. Point it at the floor to duck, tap to fire."
+      : "Hold your phone like a pistol, index finger on the screen: press anywhere to peek and aim, lift to fire.";
 }
 $("ctl-raise").onclick = () => setCtl("raise");
-let posing = false;
-$("set-pose").onclick = async () => {
-  await motion.ensurePermission();
-  if (posing || motion.state !== "on") return toast("Allow motion first");
-  posing = true;
-  for (const n of [3, 2, 1]) {
-    $("set-pose").textContent = `Hold your aim… ${n}`;
-    await new Promise((r) => setTimeout(r, 700));
-  }
-  stance.setPose(motion.up);
-  saveStance(stance);
-  posing = false;
-  $("set-pose").textContent = "Set my aim pose";
-  toast("Aim pose saved");
-};
-$("reset-pose").onclick = () => {
-  stance.setPose(GUN_POSE);
-  saveStance(stance);
-  toast("Back to the gun grip");
-};
 $("ctl-button").onclick = () => setCtl("button");
 renderCtl();
 
-peek.addEventListener("pointerdown", (e) => {
+// The whole play screen is the trigger (pistol grip: the index finger lands wherever
+// it lands); only the leave button and the end-of-match card are excluded.
+const trigger = $("play");
+const notTrigger = (e: Event) => !!(e.target as HTMLElement).closest("#quit, #end");
+trigger.addEventListener("pointerdown", (e) => {
+  if (notTrigger(e)) return;
   e.preventDefault();
   unlockAudio();
   motion.ensurePermission();
   if (tapFire(e)) return;
   if (held) return;
-  peek.setPointerCapture(e.pointerId);
+  trigger.setPointerCapture(e.pointerId);
   held = true;
   dragStart = { x: e.clientX, y: e.clientY };
   drag = { x: 0, y: 0 };
@@ -665,7 +645,7 @@ peek.addEventListener("pointerdown", (e) => {
   navigator.vibrate?.(8);
   sendInput(true);
 });
-peek.addEventListener("pointermove", (e) => {
+trigger.addEventListener("pointermove", (e) => {
   if (!held || !dragStart) return;
   const w = Math.min(window.innerWidth, 500);
   drag = { x: (e.clientX - dragStart.x) / (w * 0.4), y: -(e.clientY - dragStart.y) / (w * 0.4) };
@@ -679,10 +659,10 @@ const release = () => {
   drag = { x: 0, y: 0 };
   motion.recenter();
 };
-peek.addEventListener("pointerup", release);
-peek.addEventListener("pointercancel", release);
-peek.addEventListener("lostpointercapture", release);
-peek.addEventListener("contextmenu", (e) => e.preventDefault());
+trigger.addEventListener("pointerup", release);
+trigger.addEventListener("pointercancel", release);
+trigger.addEventListener("lostpointercapture", release);
+trigger.addEventListener("contextmenu", (e) => e.preventDefault());
 // desktop testing: Space to peek, mouse drag on the button to aim
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && screen === "game" && !e.repeat) {
@@ -737,16 +717,16 @@ function updatePeekButton() {
   peek.classList.toggle("held", raiseOn() ? raisedHeld : held);
   if (raiseOn() && shooting) {
     label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "TAP TO FIRE" : "POINT TO AIM";
-    hint = me.aiming ? "move the phone to aim · point down to duck" : "hold your phone out like a gun";
+    hint = me.aiming ? "move the phone to aim · point down to duck" : "point the top of your phone ahead";
   } else if (raiseOn() && hiding) {
     label = raisedHeld ? "PEEKING!" : "DUCKED";
     hint = raisedHeld ? "point it down to duck" : "point it up to peek and bait a shot (+1 bullet)";
   } else if (shooting) {
-    label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "RELEASE TO FIRE" : "HOLD TO AIM";
-    hint = me.aiming ? "drag or turn the phone to aim" : `${game.ammo} shot${game.ammo === 1 ? "" : "s"} left`;
+    label = game.ammo <= 0 ? "OUT OF AMMO" : me.aiming ? "LIFT TO FIRE" : "PRESS TO AIM";
+    hint = me.aiming ? "move the phone to aim" : `${game.ammo} shot${game.ammo === 1 ? "" : "s"} left`;
   } else if (hiding) {
     label = held ? "PEEKING!" : "STAY DOWN";
-    hint = held ? "let go to duck" : "hold to peek and bait a shot (+1 bullet)";
+    hint = held ? "lift to duck" : "press anywhere to peek and bait a shot (+1 bullet)";
   } else if (game.phase === "roundIntro") label = `ROUND ${game.round}`;
   if ($("peek-label").textContent !== label) $("peek-label").textContent = label;
   if ($("peek-hint").textContent !== hint) $("peek-hint").textContent = hint;

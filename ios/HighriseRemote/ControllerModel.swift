@@ -17,8 +17,8 @@ final class ControllerModel {
         }
     }
 
-    /// Point to peek: hold the phone like a gun to peek/aim, point it down to duck, tap to
-    /// fire. Off (default): the thumb trigger, hold to peek/aim and let go to fire.
+    /// Point to peek: barrel level = up and aiming, pointed at the floor = ducked, tap to fire.
+    /// Off (default): the trigger, press anywhere to peek/aim and lift to fire.
     var raiseMode: Bool {
         didSet { store.raiseMode = raiseMode }
     }
@@ -28,7 +28,7 @@ final class ControllerModel {
             stance.duckAt = duckAngle
         }
     }
-    /// Degrees the phone is from your aim pose.
+    /// Degrees the barrel (top edge) points below level.
     private(set) var tilt = 0.0
     private(set) var raised = false
 
@@ -63,7 +63,7 @@ final class ControllerModel {
         motion.sensitivity = store.sensitivity
         raiseMode = store.raiseMode
         duckAngle = store.duckAngle
-        stance = StanceDetector(duckAt: store.duckAngle, pose: store.aimPose)
+        stance = StanceDetector(duckAt: store.duckAngle)
         if let last = store.lastRoom, Date().timeIntervalSince(last.at) < 3 * 3600 {
             codeInput = last.code
         }
@@ -147,18 +147,6 @@ final class ControllerModel {
         quiet = false
         haptics.fire()
         sendInput(force: true) // this release is the shot
-    }
-
-    /// Record how this player holds the phone to aim (point to peek).
-    func setAimPose() {
-        stance.setPose(motion.up)
-        store.aimPose = stance.pose
-        haptics.fire()
-    }
-
-    func resetAimPose() {
-        stance.setPose(StanceDetector.gunPose)
-        store.aimPose = stance.pose
     }
 
     func press() {

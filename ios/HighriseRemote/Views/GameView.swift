@@ -58,19 +58,31 @@ struct GameView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
         .contentShape(Rectangle())
-        // raise mode: the whole screen is the trigger, fired on touch-down for speed
-        .simultaneousGesture(
+        // The whole screen is the trigger: in a pistol grip the index finger lands
+        // wherever it lands. Point to peek: touch-down fires. Trigger: press = peek/aim,
+        // lift = fire.
+        .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+                .onChanged { v in
                     if !touching {
                         touching = true
-                        model.tapFire()
+                        model.press()
                     }
+                    model.dragged(dx: v.translation.width, dy: v.translation.height, width: screenWidth)
                 }
-                .onEnded { _ in touching = false },
-            including: model.raiseActive ? .all : .subviews
+                .onEnded { _ in
+                    touching = false
+                    model.release()
+                }
         )
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { screenWidth = g.size.width }
+                .onChange(of: g.size.width) { _, w in screenWidth = w }
+        })
     }
+
+    @State private var screenWidth = 390.0
 
     @State private var touching = false
 }
@@ -90,7 +102,7 @@ struct RaisePanel: View {
 
     private var hint: String {
         switch role {
-        case .shoot: return model.held ? "move the phone to aim · point down to duck" : "point your phone at the TV like a gun"
+        case .shoot: return model.held ? "move the phone to aim · point down to duck" : "point the top of your phone at the TV"
         case .hide: return model.held ? "point it down to duck" : "point it up to peek and bait a shot"
         case .wait: return ""
         }
@@ -136,7 +148,7 @@ struct RaisePanel: View {
     }
 }
 
-/// How far the phone is from the aim pose, with a mark at the duck angle.
+/// How far the barrel points below level, with a mark at the duck angle.
 struct TiltMeter: View {
     let away: Double
     let duckAt: Double
@@ -189,15 +201,15 @@ struct AimPadView: View {
     }
 }
 
-/// The thumb trigger: hold to peek / aim, release to fire.
+/// Trigger status: the whole screen is pressed to peek / aim and lifted to fire.
 struct FireButton: View {
     @Environment(ControllerModel.self) private var model
     let role: Role
 
     private var label: String {
         switch role {
-        case .shoot: return model.held ? "RELEASE TO FIRE" : "HOLD TO AIM"
-        case .hide: return model.held ? "PEEKING!" : "HOLD TO PEEK"
+        case .shoot: return model.held ? "LIFT TO FIRE" : "PRESS TO AIM"
+        case .hide: return model.held ? "PEEKING!" : "PRESS TO PEEK"
         case .wait: return "WAIT"
         }
     }
@@ -235,15 +247,6 @@ struct FireButton: View {
             .brightness(model.held ? 0.12 : 0)
             .scaleEffect(model.held ? 0.97 : 1)
             .animation(.easeOut(duration: 0.08), value: model.held)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { v in
-                        if !model.held { model.press() }
-                        model.dragged(dx: v.translation.width, dy: v.translation.height, width: g.size.width)
-                    }
-                    .onEnded { _ in model.release() }
-            )
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)

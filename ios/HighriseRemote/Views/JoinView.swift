@@ -95,7 +95,7 @@ struct JoinView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                Text("Hold the big button to peek. While shooting, turn the phone (or drag your thumb) to aim and let go to fire.")
+                Text("Hold your phone like a pistol, index finger on the screen. Press anywhere to peek; while shooting, turn the phone (or drag your finger) to aim and lift to fire.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)

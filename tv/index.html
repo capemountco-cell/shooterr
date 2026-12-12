@@ -7,6 +7,16 @@
     <link rel="icon" href="/art/icon.webp" />
   </head>
   <body>
+    <!-- Opened on a phone: ask how to play. Either/or, nothing is picked for you. -->
+    <div id="choose" hidden>
+      <div class="choose-box">
+        <h1 class="shout">Highrise Holdout</h1>
+        <p>How do you want to play?</p>
+        <a id="choose-online" class="choose-btn online" href="./online.html"><b class="shout">Play online</b><span>Find someone looking for a match right now</span></a>
+        <a id="choose-tv" class="choose-btn tv" href="#"><b class="shout">Join a TV game</b><span>Use this phone as the controller for a TV or laptop</span></a>
+        <button id="choose-screen" class="choose-link">Use this screen as the TV</button>
+      </div>
+    </div>
     <canvas id="gl"></canvas>
 
     <div id="scope"><div class="reticle"></div></div>

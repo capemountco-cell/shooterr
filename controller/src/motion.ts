@@ -36,15 +36,15 @@ export class MotionAim {
   status(): string {
     switch (this.state) {
       case "on":
-        return this.gotSample ? "Motion aim on. Turn the phone to aim." : "Motion aim on (waiting for sensor…). Thumb-drag also works.";
+        return this.gotSample ? "Motion aim on. Turn the phone to aim." : "Motion aim on (waiting for sensor…). Dragging your finger also works.";
       case "denied":
-        return "Motion permission denied. Drag your thumb on the button to aim.";
+        return "Motion permission denied. Drag your finger on the screen to aim.";
       case "unavailable":
-        return "No motion sensor. Drag your thumb on the button to aim.";
+        return "No motion sensor. Drag your finger on the screen to aim.";
       case "insecure":
-        return "Motion aim needs HTTPS (run `npm run game:https`). Thumb-drag works.";
+        return "Motion aim needs HTTPS (run `npm run game:https`). Finger-drag works.";
       default:
-        return "Tap to allow motion aim, or just drag your thumb.";
+        return "Tap to allow motion aim, or just drag your finger.";
     }
   }
 
@@ -119,17 +119,17 @@ export class MotionAim {
 type V = { x: number; y: number; z: number };
 /**
  * The horizontal axis that tips your aim up and down. "Forward" is where the phone
- * points: out of the back camera when it's upright (camera / two-handed landscape
- * grip), or out of the top edge when it's held flat like a gun. Pitch is rotation
- * about forward × up. Same maths in ios/…/AimMath.swift.
+ * points: the top edge (the barrel, in a pistol grip, screen up or sideways), or out
+ * of the back camera when the phone is upright in portrait. Pitch is rotation about
+ * forward × up. Same maths in ios/…/AimMath.swift.
  */
 export function pitchAxis(u: V): V {
   const flat = (v: V): V => {
     const d = v.x * u.x + v.y * u.y + v.z * u.z;
     return { x: v.x - d * u.x, y: v.y - d * u.y, z: v.z - d * u.z };
   };
-  let f = flat({ x: 0, y: 0, z: -1 });
-  if (Math.hypot(f.x, f.y, f.z) < 0.5) f = flat({ x: 0, y: 1, z: 0 });
+  let f = flat({ x: 0, y: 1, z: 0 });
+  if (Math.hypot(f.x, f.y, f.z) < 0.5) f = flat({ x: 0, y: 0, z: -1 });
   const a = { x: f.y * u.z - f.z * u.y, y: f.z * u.x - f.x * u.z, z: f.x * u.y - f.y * u.x };
   const l = Math.hypot(a.x, a.y, a.z) || 1;
   return { x: a.x / l, y: a.y / l, z: a.z / l };

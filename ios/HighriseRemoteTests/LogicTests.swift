@@ -209,11 +209,19 @@ final class StanceTests: XCTestCase {
         for _ in 0..<10 { XCTAssertTrue(s.update(up: Vec3(x: 0, y: 0, z: 1))) }
     }
 
-    func testCustomPoseUprightCamera() {
+    func testPistolOnItsSideUsesTheBarrel() {
         var s = StanceDetector()
-        s.setPose(Vec3(x: 0, y: 1, z: 0))
+        // screen facing sideways, right edge up, barrel level: up and aiming
+        XCTAssertTrue(s.update(up: Vec3(x: 1, y: 0, z: 0)))
+        // same grip, barrel pointed 60° at the floor: ducked
+        let r = 60.0 * .pi / 180
+        XCTAssertFalse(s.update(up: Vec3(x: cos(r), y: -sin(r), z: 0)))
+        XCTAssertEqual(s.away, 60, accuracy: 0.01)
+    }
+
+    func testUprightPortraitIsUp() {
+        var s = StanceDetector()
         XCTAssertTrue(s.update(up: Vec3(x: 0, y: 1, z: 0)))
-        XCTAssertFalse(s.update(up: Vec3(x: 0, y: 0, z: 1))) // laid flat: ducked
     }
 
     func testQuietReleaseIsEncoded() {
@@ -238,9 +246,12 @@ final class GripAimTests: XCTestCase {
         XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 7, z: 0), up: Vec3(x: 0, y: 0, z: 1)), 0, accuracy: 0.01)
     }
 
-    func testUprightLandscapeAimsUpAndDown() {
-        // upright, rotated so the right edge (+x) points up; camera forward
-        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: -7, z: 0), up: Vec3(x: 1, y: 0, z: 0)), 0.5, accuracy: 0.01)
+    func testPistolOnItsSideAimsUpAndDown() {
+        // screen facing sideways, right edge (+x) up, barrel (+y) forward:
+        // tipping the barrel up = rotation about -z
+        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 0, z: -7), up: Vec3(x: 1, y: 0, z: 0)), 0.5, accuracy: 0.01)
+        // rolling about the barrel doesn't move the aim
+        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 7, z: 0), up: Vec3(x: 1, y: 0, z: 0)), 0, accuracy: 0.01)
     }
 
     func testUprightPortraitUnchanged() {

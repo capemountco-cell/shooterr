@@ -54,15 +54,15 @@ struct AimIntegrator {
     }
 
     /// The horizontal axis that tips aim up and down. "Forward" is where the phone points:
-    /// out of the back camera when upright (camera or two-handed landscape grip), or out of
-    /// the top edge when held flat like a gun. Pitch is rotation about forward × up.
+    /// the top edge (the barrel, in a pistol grip, screen up or sideways), or out of the
+    /// back camera when the phone is upright in portrait. Pitch is rotation about forward × up.
     static func pitchAxis(up u: Vec3) -> Vec3 {
         func flat(_ v: Vec3) -> Vec3 {
             let d = Vec3.dot(v, u)
             return Vec3(x: v.x - d * u.x, y: v.y - d * u.y, z: v.z - d * u.z)
         }
-        var f = flat(Vec3(x: 0, y: 0, z: -1))
-        if f.length < 0.5 { f = flat(Vec3(x: 0, y: 1, z: 0)) }
+        var f = flat(Vec3(x: 0, y: 1, z: 0))
+        if f.length < 0.5 { f = flat(Vec3(x: 0, y: 0, z: -1)) }
         return Vec3.cross(f, u).normalized
     }
 
@@ -82,13 +82,13 @@ enum Aim {
     static func clamp(_ v: Double) -> Double { min(1, max(-1, v)) }
     static func round3(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
 
-    /// Thumb drag on the fire button, scaled like the web controller.
+    /// Finger drag on the screen, scaled like the web controller.
     static func drag(dx: Double, dy: Double, width: Double) -> AimPoint {
         let w = max(1, min(width, 500)) * 0.4
         return AimPoint(x: dx / w, y: -dy / w)
     }
 
-    /// Gyro + thumb, clamped to [-1, 1] and rounded for the wire.
+    /// Gyro + finger drag, clamped to [-1, 1] and rounded for the wire.
     static func combine(_ motion: AimPoint, _ drag: AimPoint) -> AimPoint {
         AimPoint(x: round3(clamp(motion.x + drag.x)), y: round3(clamp(motion.y + drag.y)))
     }

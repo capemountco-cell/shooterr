@@ -76,3 +76,4 @@ input:not([type]) , input[maxlength] { font-size: 24px; padding: 12px 14px; bord
 #tilt.up #tilt-needle { background: var(--ok); }
 #s-game.raise #pad { display: none; }
 #raise-row { flex-direction: column; gap: 10px; }
+#s-game, #s-game * { touch-action: none; }

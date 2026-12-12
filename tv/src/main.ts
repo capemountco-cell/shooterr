@@ -39,6 +39,16 @@ const controllerOrigin =
   params.get("ctrl") ??
   import.meta.env["VITE_CONTROLLER_URL"] ??
   (import.meta.env.DEV ? __DEV_CONTROLLER_ORIGIN__ : `${location.origin}/play/index.html`);
+// A phone opening the TV page: ask whether to play online or join a TV game.
+{
+  const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+  const choose = document.getElementById("choose");
+  if (choose && phone && !params.has("tv") && !params.has("code")) {
+    choose.hidden = false;
+    (document.getElementById("choose-tv") as HTMLAnchorElement).href = controllerOrigin;
+    document.getElementById("choose-screen")?.addEventListener("click", () => (choose.hidden = true));
+  }
+}
 // pass an explicit ?transport= on to the phones so both ends talk over the same thing
 const joinExtra = params.get("transport") ? `&transport=${params.get("transport")}` : "";
 

@@ -9,22 +9,6 @@ struct LobbyView: View {
     private var isHost: Bool { view?.host ?? (slot == 0) }
     private var meColor: Color { view.flatMap { Color(css: $0.color) } ?? Color(hex: 0xFF5A4E) }
 
-    @State private var posing = 0
-
-    /// Count down so the player can settle into their aiming grip, then record it.
-    private func startPose() {
-        posing = 3
-        Task { @MainActor in
-            while posing > 1 {
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                posing -= 1
-            }
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            model.setAimPose()
-            posing = 0
-        }
-    }
-
     var body: some View {
         @Bindable var model = model
         ScrollView {
@@ -75,14 +59,14 @@ struct LobbyView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Controls").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                         Picker("Controls", selection: $model.raiseMode) {
-                            Text("Thumb trigger").tag(false)
+                            Text("Trigger").tag(false)
                             Text("Point to peek").tag(true)
                         }
                         .pickerStyle(.segmented)
                         if model.raiseMode {
                             Text(model.motionOn
-                                ? "Hold your phone like a gun, pointed at the TV, to stand up and aim. Point it down to duck. Tap the screen to fire."
-                                : "No motion sensor found, so the thumb trigger is used.")
+                                ? "Hold your phone like a pistol, top edge pointed at the TV, to stand up and aim. Point it at the floor to duck. Tap the screen to fire."
+                                : "No motion sensor found, so the trigger is used.")
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
                             HStack {
@@ -96,15 +80,8 @@ struct LobbyView: View {
                                 .accessibilityLabel("How far to point down to duck")
                             TiltMeter(away: model.tilt, duckAt: model.duckAngle, raised: model.raised)
                                 .frame(height: 10)
-                            HStack(spacing: 8) {
-                                Button(posing > 0 ? "Hold your aim… \(posing)" : "Set my aim pose") { startPose() }
-                                    .buttonStyle(GameButtonStyle(fontSize: 15))
-                                    .disabled(posing > 0 || !model.motionOn)
-                                Button("Gun grip") { model.resetAimPose() }
-                                    .buttonStyle(GameButtonStyle(fontSize: 15))
-                            }
                         } else {
-                            Text("Hold your phone like a gun with your thumb on the big button. Hold to peek; while shooting, move the phone to aim and let go to fire.")
+                            Text("Hold your phone like a pistol: thumb and palm hold it, top edge pointed at the TV, index finger on the screen is the trigger. Press anywhere to peek; while shooting, move the phone to aim and lift your finger to fire.")
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
                         }
@@ -116,7 +93,7 @@ struct LobbyView: View {
                         HStack(spacing: 8) {
                             Image(systemName: model.motionOn ? "gyroscope" : "hand.draw")
                                 .foregroundStyle(Theme.accent)
-                            Text(model.motionOn ? "Motion aim on. Turn the phone to aim; thumb-drag also works." : "No gyroscope found. Drag your thumb on the button to aim.")
+                            Text(model.motionOn ? "Motion aim on. Turn the phone to aim; dragging your finger also works." : "No gyroscope found. Drag your finger on the screen to aim.")
                                 .font(.system(size: 14))
                                 .foregroundStyle(Theme.muted)
                         }
@@ -139,7 +116,7 @@ struct LobbyView: View {
 
                 Text(model.raiseMode
                     ? "Point the phone to peek and aim, point it down to duck, tap to fire. 3 shots, 5 seconds. Peek while they shoot and dodge to earn bonus bullets."
-                    : "Hold the button to peek. While shooting, aim by turning the phone or dragging your thumb, release to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
+                    : "Press anywhere to peek. While shooting, aim by turning the phone or dragging your finger, lift to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
             }
