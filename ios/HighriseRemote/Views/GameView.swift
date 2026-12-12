@@ -5,7 +5,7 @@ struct GameView: View {
     let view: CtrlView
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             // HP
             ZStack {
                 GeometryReader { g in
@@ -45,18 +45,14 @@ struct GameView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
-            AimPadView(aim: model.aim, active: view.role == .shoot)
-                .frame(height: 140)
-                .opacity(view.role == .shoot ? 1 : 0)
-
             if model.raiseActive {
                 RaisePanel(role: view.role)
             } else {
                 FireButton(role: view.role)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
         .contentShape(Rectangle())
         // The whole screen is the trigger: in a pistol grip the index finger lands
         // wherever it lands. Point to peek: touch-down fires. Trigger: press = peek/aim,
@@ -122,9 +118,12 @@ struct RaisePanel: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Theme.radiusFire, style: .continuous).fill(fill)
+            if role == .shoot && model.held {
+                Crosshair(aim: model.aim)
+            }
             VStack(spacing: 10) {
                 Text(label)
-                    .font(.system(size: 30, weight: .black))
+                    .font(.system(size: 36, weight: .black))
                     .tracking(1.4)
                     .foregroundStyle(role == .wait ? Theme.muted : .white)
                     .minimumScaleFactor(0.6)
@@ -235,8 +234,12 @@ struct FireButton: View {
                         Rectangle().fill(.black.opacity(model.held ? 0.3 : 0.25)).frame(height: model.held ? 6 : 8)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusFire, style: .continuous))
+                // where the shot will go, drawn inside the giant trigger
+                if role == .shoot {
+                    Crosshair(aim: model.aim)
+                }
                 Text(label)
-                    .font(.system(size: 28, weight: .black))
+                    .font(.system(size: 36, weight: .black))
                     .tracking(1.4)
                     .foregroundStyle(role == .wait ? Theme.muted : .white)
                     .shadow(color: .black.opacity(0.25), radius: 2, y: 2)
@@ -253,5 +256,32 @@ struct FireButton: View {
             .accessibilityAction { model.press(); model.release() }
         }
         .frame(minHeight: 180)
+    }
+}
+
+/// Aim crosshair and dot, drawn over the fire button.
+struct Crosshair: View {
+    let aim: AimPoint
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: w / 2, y: h * 0.06))
+                    p.addLine(to: CGPoint(x: w / 2, y: h * 0.94))
+                    p.move(to: CGPoint(x: w * 0.06, y: h / 2))
+                    p.addLine(to: CGPoint(x: w * 0.94, y: h / 2))
+                }
+                .stroke(.white.opacity(0.25), lineWidth: 1)
+                Circle()
+                    .fill(.white)
+                    .frame(width: 22, height: 22)
+                    .shadow(color: .white, radius: 8)
+                    .position(x: w * (0.5 + max(-1, min(1, aim.x)) * 0.45), y: h * (0.5 - max(-1, min(1, aim.y)) * 0.45))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

@@ -250,8 +250,14 @@ final class GripAimTests: XCTestCase {
         // screen facing sideways, right edge (+x) up, barrel (+y) forward:
         // tipping the barrel up = rotation about -z
         XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 0, z: -7), up: Vec3(x: 1, y: 0, z: 0)), 0.5, accuracy: 0.01)
-        // rolling about the barrel doesn't move the aim
-        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: 7, z: 0), up: Vec3(x: 1, y: 0, z: 0)), 0, accuracy: 0.01)
+        // same phone held upright facing you in landscape: tipping it back also aims up
+        XCTAssertEqual(pitch(rate: Vec3(x: 0, y: -7, z: 0), up: Vec3(x: 1, y: 0, z: 0)), 0.5, accuracy: 0.01)
+    }
+
+    func testTiltedPortraitIsNotDoubleCounted() {
+        // portrait, leaned back 45°: tipping up is still 1:1
+        let u = Vec3(x: 0, y: 0.7071, z: 0.7071)
+        XCTAssertEqual(pitch(rate: Vec3(x: 7, y: 0, z: 0), up: u), 0.5, accuracy: 0.01)
     }
 
     func testUprightPortraitUnchanged() {

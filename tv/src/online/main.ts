@@ -569,7 +569,8 @@ let kbHeld = false;
 
 // Raise to peek (same setting as the TV controller): raise the phone to stand up
 // and aim, lower it to duck, tap anywhere to fire.
-let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "raise" ? "raise" : "button";
+// point to play is the default: point at the TV to stand and aim, point down to duck
+let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl2") === "button" ? "button" : "raise";
 const stance = loadStance();
 const raiseOn = () => ctlMode === "raise" && motion.state === "on" && motion.hasTilt;
 let raisedHeld = false;
@@ -609,7 +610,7 @@ function tapFire(e: PointerEvent) {
 }
 function setCtl(m: "raise" | "button") {
   ctlMode = m;
-  localStorage.setItem("hh:ctl", m);
+  localStorage.setItem("hh:ctl2", m);
   if (m === "raise") motion.ensurePermission();
   renderCtl();
 }
