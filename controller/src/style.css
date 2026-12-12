@@ -50,12 +50,13 @@ input:not([type]) , input[maxlength] { font-size: 24px; padding: 12px 14px; bord
 #hp-txt { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
 .hud-row { display: flex; justify-content: space-between; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
 #banner { text-align: center; font-weight: 900; font-size: 20px; letter-spacing: 0.04em; min-height: 1.3em; }
-#pad { position: relative; flex: 0 0 auto; height: 18vh; border-radius: 16px; background: radial-gradient(circle, #232a38 0 60%, #1a1f29 61%); border: 2px solid #2c3343; }
-#pad::before, #pad::after { content: ""; position: absolute; background: #394256; }
+/* aim crosshair drawn inside the giant fire button */
+#pad { position: absolute; inset: 0; pointer-events: none; }
+#pad::before, #pad::after { content: ""; position: absolute; background: #ffffff40; }
 #pad::before { left: 50%; top: 8%; bottom: 8%; width: 1px; }
 #pad::after { top: 50%; left: 8%; right: 8%; height: 1px; }
-#pad-dot { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--accent); left: 50%; top: 50%; box-shadow: 0 0 12px var(--accent); }
-.fire { flex: 1; min-height: 0; border-radius: 28px; border: 0; font: inherit; color: #fff; font-weight: 900; font-size: 26px; letter-spacing: 0.05em;
+#pad-dot { position: absolute; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: #fff; left: 50%; top: 50%; box-shadow: 0 0 14px #fff; }
+.fire { position: relative; overflow: hidden; flex: 1; min-height: 0; border-radius: 28px; border: 0; font: inherit; color: #fff; font-weight: 900; font-size: 26px; letter-spacing: 0.05em;
   background: radial-gradient(circle at 50% 40%, #ff6b5c, #c92a1f); box-shadow: inset 0 -8px 0 rgba(0,0,0,0.25); touch-action: none; }
 .fire.hide { background: radial-gradient(circle at 50% 40%, #4fa3ff, #1f5fc9); }
 .fire.wait { background: #2b3242; color: var(--muted); }
@@ -77,3 +78,9 @@ input:not([type]) , input[maxlength] { font-size: 24px; padding: 12px 14px; bord
 #s-game.raise #pad { display: none; }
 #raise-row { flex-direction: column; gap: 10px; }
 #s-game, #s-game * { touch-action: none; }
+
+/* in game the fire button is (nearly) the whole screen; a slim HUD sits on top */
+#s-game { gap: 8px; padding: 4px 10px 10px; }
+#s-game .hud { gap: 4px; }
+#s-game .fire { border-radius: 24px; font-size: 34px; }
+#s-game .fire span, #s-game .fire small { position: relative; }

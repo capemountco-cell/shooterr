@@ -48,22 +48,23 @@ struct AimIntegrator {
         let dt = min(max(rawDt, 0), Self.maxStep)
         let u = rawUp.normalized
         let yawRate = Vec3.dot(w, u)
-        let pitchRate = Vec3.dot(w, Self.pitchAxis(up: u))
+        let pitchRate = Self.pitchRate(w, up: u)
         yaw += yawRate * dt
         pitch += pitchRate * dt
     }
 
-    /// The horizontal axis that tips aim up and down. "Forward" is where the phone points:
-    /// the top edge (the barrel, in a pistol grip, screen up or sideways), or out of the
-    /// back camera when the phone is upright in portrait. Pitch is rotation about forward × up.
-    static func pitchAxis(up u: Vec3) -> Vec3 {
-        func flat(_ v: Vec3) -> Vec3 {
+    /// How fast the aim tips up (+) or down, whatever the grip. Two edges can be "forward":
+    /// the top edge (the barrel, in a pistol grip, screen up or on its side) and the back
+    /// camera (phone upright, screen facing you). Each counts by how level it is, so the one
+    /// pointing at the TV drives the aim; with the phone on its side both are level and
+    /// either motion aims. Same maths as controller/src/motion.ts.
+    static func pitchRate(_ w: Vec3, up u: Vec3) -> Double {
+        func term(_ v: Vec3) -> Double {
             let d = Vec3.dot(v, u)
-            return Vec3(x: v.x - d * u.x, y: v.y - d * u.y, z: v.z - d * u.z)
+            let level = (max(0, 1 - d * d)).squareRoot()
+            return level * Vec3.dot(Vec3.cross(w, v), u)
         }
-        var f = flat(Vec3(x: 0, y: 1, z: 0))
-        if f.length < 0.5 { f = flat(Vec3(x: 0, y: 0, z: -1)) }
-        return Vec3.cross(f, u).normalized
+        return term(Vec3(x: 0, y: 1, z: 0)) + term(Vec3(x: 0, y: 0, z: -1))
     }
 
     mutating func recenter() {
