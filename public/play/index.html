@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Highrise Holdout · Controller</title>
     <link rel="icon" href="/play/art/icon.webp" />
-    <script type="module" crossorigin src="/play/assets/index-BoAp_i4_.js"></script>
-    <link rel="stylesheet" crossorigin href="/play/assets/index-Dq3_XvJv.css">
+    <script type="module" crossorigin src="/play/assets/index-B0f-tjKt.js"></script>
+    <link rel="stylesheet" crossorigin href="/play/assets/index-D6hZHKY2.css">
   </head>
   <body>
     <div id="app">
@@ -46,11 +46,16 @@
         </div>
         <p id="guest-wait" class="muted">Waiting for P1 to pick a mode…</p>
         <div class="card motion">
-          <button id="motion" class="btn">Enable motion aim</button>
+          <div class="seg" role="group" aria-label="Controls">
+            <button id="ctl-raise" class="seg-btn" aria-pressed="true">Raise phone</button>
+            <button id="ctl-button" class="seg-btn" aria-pressed="false">Hold button</button>
+          </div>
+          <button id="motion" class="btn">Enable motion controls</button>
           <p id="motion-note" class="muted small"></p>
+          <label class="small" id="raise-row">Raise angle <span id="raise-val"></span> <input id="raise" type="range" min="40" max="80" step="2" value="62" /></label>
           <label class="small">Aim sensitivity <input id="sens" type="range" min="0.4" max="2" step="0.1" value="1" /></label>
         </div>
-        <p class="muted small rules">Hold the button to peek. While shooting, aim by turning the phone or dragging your thumb, release to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.</p>
+        <p class="muted small rules" id="rules"></p>
       </section>
 
       <section id="s-game" class="screen">
@@ -62,9 +67,10 @@
             <span id="timer"></span>
           </div>
           <div id="banner"></div>
+          <div id="tilt" aria-hidden="true"><i id="tilt-mark"></i><b id="tilt-needle"></b></div>
         </div>
         <div id="pad"><div id="pad-dot"></div></div>
-        <button id="fire" class="fire"><span id="fire-label">HOLD</span></button>
+        <button id="fire" class="fire"><span id="fire-label">HOLD</span><small id="fire-hint"></small></button>
       </section>
 
       <section id="s-over" class="screen">
