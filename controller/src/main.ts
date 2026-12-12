@@ -26,7 +26,8 @@ motion.sensitivity = Number(localStorage.getItem("hh:sens") ?? "1");
 
 // Controls: "raise" = hold the phone like a gun to peek/aim, point it down to duck, tap to fire.
 // "button" = hold the big button to peek/aim, release to fire.
-let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl") === "raise" ? "raise" : "button";
+// point to play is the default: point at the TV to stand and aim, point down to duck
+let ctlMode: "raise" | "button" = localStorage.getItem("hh:ctl2") === "button" ? "button" : "raise";
 const stance = loadStance();
 /** raise-to-peek is in effect (chosen, and the motion sensors are delivering) */
 const raiseOn = () => ctlMode === "raise" && motion.state === "on" && motion.hasTilt;
@@ -250,7 +251,7 @@ $("motion").addEventListener("click", async () => {
 });
 function setCtl(m: "raise" | "button") {
   ctlMode = m;
-  localStorage.setItem("hh:ctl", m);
+  localStorage.setItem("hh:ctl2", m);
   if (m === "raise") motion.ensurePermission();
   render();
 }

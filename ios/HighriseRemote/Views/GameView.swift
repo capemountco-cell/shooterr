@@ -118,9 +118,12 @@ struct RaisePanel: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Theme.radiusFire, style: .continuous).fill(fill)
+            if role == .shoot && model.held {
+                Crosshair(aim: model.aim)
+            }
             VStack(spacing: 10) {
                 Text(label)
-                    .font(.system(size: 30, weight: .black))
+                    .font(.system(size: 36, weight: .black))
                     .tracking(1.4)
                     .foregroundStyle(role == .wait ? Theme.muted : .white)
                     .minimumScaleFactor(0.6)

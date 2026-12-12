@@ -29,10 +29,10 @@ struct Store {
         nonmutating set { defaults.set(newValue, forKey: "hh.sens") }
     }
 
-    /// Point to peek (true) or the whole-screen trigger (false, default).
+    /// Point & tap (true, default) or the hold trigger (false).
     var raiseMode: Bool {
-        get { defaults.object(forKey: "hh.point.on") as? Bool ?? false }
-        nonmutating set { defaults.set(newValue, forKey: "hh.point.on") }
+        get { defaults.object(forKey: "hh.point.on2") as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: "hh.point.on2") }
     }
 
     var duckAngle: Double {

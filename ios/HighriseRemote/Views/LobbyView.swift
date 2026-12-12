@@ -59,8 +59,8 @@ struct LobbyView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Controls").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                         Picker("Controls", selection: $model.raiseMode) {
-                            Text("Trigger").tag(false)
-                            Text("Point to peek").tag(true)
+                            Text("Point & tap").tag(true)
+                            Text("Hold trigger").tag(false)
                         }
                         .pickerStyle(.segmented)
                         if model.raiseMode {

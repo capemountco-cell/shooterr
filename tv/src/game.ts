@@ -17,6 +17,9 @@ export const MIN_AIM_TIME = 0.15; // must be peeked this long before a release f
 export const REPEEK_COOLDOWN = 0.22;
 export const YAW_RANGE = THREE.MathUtils.degToRad(12);
 export const PITCH_RANGE = THREE.MathUtils.degToRad(6);
+/** Aim assist: within this angle of a peeking enemy the aim is pulled onto them. */
+const ASSIST_RADIUS = THREE.MathUtils.degToRad(7);
+const ASSIST_PULL = 0.85;
 
 const INTRO_TIME = 1.4;
 const ROUND_INTRO_TIME = 2.0;
@@ -231,6 +234,7 @@ export class Game {
       p.yaw = -p.aimX * YAW_RANGE + Math.sin(this.time * 1.3 + p.slot) * sway;
       p.pitch = p.aimY * PITCH_RANGE + Math.sin(this.time * 1.9 + p.slot * 2) * sway * 0.8;
     }
+    this.assistAim();
 
     if (this.replica) this.replicaStep();
     else switch (this.phase) {
@@ -289,6 +293,29 @@ export class Game {
       this.world.chars[p.slot].exposure = p.exposure;
     }
   }
+
+  /**
+   * Aim assist for phone players: pointing roughly at a peeking enemy pulls the shot onto
+   * their body, stronger the closer you are. Pointing straight at the TV already aims at
+   * their cover, so "point and tap" lands hits without fine motor control.
+   */
+  private assistAim() {
+    if (this.phase !== "turn") return;
+    const sh = this.players[this.shooter];
+    const df = this.players[this.defender];
+    if (sh.isBot || !sh.aiming || df.exposure < 0.3) return;
+    const head = this.world.chars[df.slot].head.getWorldPosition(this.assistTmp);
+    head.y -= 0.3; // upper body: a bigger target than the head
+    const want = this.aimAt(sh.slot, head);
+    const dy = want.yaw - sh.yaw;
+    const dp = want.pitch - sh.pitch;
+    const d = Math.hypot(dy, dp);
+    const k = ASSIST_PULL * THREE.MathUtils.smoothstep(ASSIST_RADIUS - d, 0, ASSIST_RADIUS * 0.6) * Math.min(1, df.exposure);
+    sh.yaw += dy * k;
+    sh.pitch += dp * k;
+  }
+
+  private assistTmp = new THREE.Vector3();
 
   private aimTarget: [number, number][] = [
     [0, 0],
