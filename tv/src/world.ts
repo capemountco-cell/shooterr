@@ -16,6 +16,8 @@ export interface World {
   covers: [Cover, Cover];
   chars: [Character, Character];
   setOpponentLook(kind: "magpie" | "unit7"): void;
+  /** Swap a side's character (online avatars). */
+  setLook(slot: 0 | 1, kind: "rivet" | "magpie" | "unit7"): void;
 }
 
 export function buildWorld(): World {
@@ -53,15 +55,18 @@ export function buildWorld(): World {
     covers,
     chars,
     setOpponentLook(kind) {
-      const old = world.chars[1];
+      world.setLook(1, kind);
+    },
+    setLook(slot, kind) {
+      const old = world.chars[slot];
       if (old.kind === kind) return;
-      const fresh = new Character(PALETTES[kind], -1, kind === "unit7" ? "bot" : "b");
+      const fresh = new Character(PALETTES[kind], slot === 0 ? 1 : -1, kind === "unit7" ? "bot" : kind === "rivet" ? "a" : "b");
       fresh.kind = kind;
       fresh.root.position.copy(old.root.position);
       scene.remove(old.root);
       old.sprite.dispose(scene);
       scene.add(fresh.root, fresh.sprite.pivot, fresh.sprite.shadowMesh);
-      world.chars[1] = fresh;
+      world.chars[slot] = fresh;
     },
   };
   return world;

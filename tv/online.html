@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#12151c" />
+    <title>Highrise Holdout · Online</title>
+    <link rel="icon" href="/art/icon.webp" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;700;800&display=swap" />
+  </head>
+  <body class="online">
+    <!-- ===== in-game ===== -->
+    <div id="play" hidden>
+      <div id="stage">
+        <canvas id="gl"></canvas>
+        <div id="scope"><div class="reticle"></div></div>
+        <div id="vignette"></div>
+        <div id="hud">
+          <div class="plate left" id="plate0">
+            <img class="portrait" alt="" />
+            <div class="info">
+              <div class="name"></div>
+              <div class="hpbar"><div class="fill"></div><span class="num"></span></div>
+              <div class="pips"></div>
+            </div>
+          </div>
+          <div class="plate right" id="plate1">
+            <img class="portrait" alt="" />
+            <div class="info">
+              <div class="name"></div>
+              <div class="hpbar"><div class="fill"></div><span class="num"></span></div>
+              <div class="pips"></div>
+            </div>
+          </div>
+          <div id="center">
+            <div id="banner"></div>
+            <div id="sub"></div>
+            <div id="row">
+              <div id="timer"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="bg" /><circle cx="20" cy="20" r="17" class="fg" /></svg><span></span></div>
+              <div id="ammo"></div>
+            </div>
+          </div>
+          <div id="popups"></div>
+        </div>
+        <div id="overlay"><div class="big"></div><div class="small"></div></div>
+        <button id="quit" class="icon-btn" aria-label="Leave match">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+        </button>
+        <div id="lag" hidden></div>
+      </div>
+      <div id="pad">
+        <button id="peek" aria-label="Hold to peek, drag or turn the phone to aim, release to fire"><b id="peek-label">HOLD TO PEEK</b><span id="peek-hint">drag or turn the phone to aim · release to fire</span></button>
+      </div>
+      <div id="end" hidden>
+        <div class="end-card">
+          <div class="kicker" id="end-kicker">MATCH OVER</div>
+          <h2 id="end-title">You win</h2>
+          <div id="end-score"></div>
+          <button class="primary" id="rematch">Rematch</button>
+          <button class="secondary" id="next">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></svg>
+            New opponent
+          </button>
+          <button class="ghost" id="home-from-end">Home</button>
+          <div class="note" id="end-note"></div>
+        </div>
+      </div>
+    </div>
+    <div id="lobby" class="off"></div>
+
+    <!-- ===== menus ===== -->
+    <main id="menus">
+      <section id="s-home" class="screen">
+        <div class="topbar">
+          <div class="status"><span class="dot" id="online-dot"></span><span id="online-text">Connecting…</span></div>
+          <a class="icon-btn" href="./index.html" aria-label="Couch mode on a TV">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg>
+          </a>
+        </div>
+        <img class="logo" id="logo" alt="Highrise Holdout" />
+        <h1 class="sr">Highrise Holdout</h1>
+        <div class="card me-card">
+          <div class="frame" data-me-color><img data-me-img alt="" /></div>
+          <div class="grow">
+            <div class="label">YOUR AVATAR</div>
+            <div class="title" data-me-name></div>
+            <div class="muted" data-me-look></div>
+          </div>
+          <button class="chip-btn" id="to-avatar">Change</button>
+        </div>
+        <div class="grow"></div>
+        <button class="play-btn" id="play-online">
+          <span class="big">PLAY ONLINE</span>
+          <span>Match with anyone, right now</span>
+        </button>
+        <div class="two">
+          <button class="secondary" id="to-friend">Play a friend</button>
+          <a class="secondary" href="./index.html">Couch · TV</a>
+        </div>
+      </section>
+
+      <section id="s-search" class="screen center" hidden>
+        <div class="kicker" id="search-kicker">MATCHMAKING</div>
+        <h2>Finding an opponent</h2>
+        <div class="radar">
+          <div class="ring"></div>
+          <div class="ring two"></div>
+          <div class="frame round" data-me-color><img data-me-img alt="" /></div>
+        </div>
+        <div class="muted center-text" id="search-note">Anyone online, any region. Usually a few seconds.</div>
+        <div class="grow"></div>
+        <button class="secondary wide" id="practice" hidden>Practise vs bot while you wait</button>
+        <button class="secondary wide" id="cancel">Cancel</button>
+      </section>
+
+      <section id="s-matched" class="screen" hidden>
+        <div class="center-text">
+          <div class="kicker green">OPPONENT FOUND</div>
+          <h2 id="countdown">Starting in 5</h2>
+        </div>
+        <div class="vs-stack">
+          <div class="card">
+            <div class="frame lg" id="them-frame"><img id="them-img" alt="" /></div>
+            <div class="grow">
+              <div class="title" id="them-name"></div>
+              <div class="muted" id="them-look"></div>
+              <div class="tags"><span class="tag" id="them-ping">connecting…</span><span class="tag" id="them-ready" hidden>Ready</span></div>
+            </div>
+          </div>
+          <div class="vs"><i></i>VS<i></i></div>
+          <div class="card">
+            <div class="frame lg" data-me-color><img data-me-img alt="" /></div>
+            <div class="grow">
+              <div class="title" data-me-name></div>
+              <div class="muted"><span data-me-look></span> · You</div>
+            </div>
+          </div>
+        </div>
+        <div class="grow"></div>
+        <button class="skip-btn" id="skip">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></svg>
+          <span>SKIP</span>
+        </button>
+        <button class="primary" id="ready">Ready now</button>
+        <div class="note center-text" id="skip-note">Skip finds someone else instantly. No limit.</div>
+      </section>
+
+      <section id="s-avatar" class="screen" hidden>
+        <div class="topbar left">
+          <button class="icon-btn" id="avatar-back" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+          <h2>Your avatar</h2>
+        </div>
+        <div class="center-row"><div class="frame xl" id="pick-frame"><img id="pick-img" alt="" /></div></div>
+        <div class="field">
+          <div class="label">CHARACTER</div>
+          <div class="chars" id="chars"></div>
+        </div>
+        <div class="field">
+          <div class="label">TEAM COLOUR</div>
+          <div class="colors" id="colors"></div>
+        </div>
+        <label class="field label">NAME
+          <input id="name" maxlength="12" autocomplete="nickname" spellcheck="false" />
+        </label>
+        <div class="grow"></div>
+        <button class="primary" id="save-avatar">Save avatar</button>
+      </section>
+
+      <section id="s-friend" class="screen" hidden>
+        <div class="topbar left">
+          <button class="icon-btn" id="friend-back" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+          <h2>Play a friend</h2>
+        </div>
+        <div class="card col">
+          <div class="label">YOUR CODE</div>
+          <div class="code" id="friend-code">····</div>
+          <div class="muted" id="friend-wait">Send this code to a friend. Waiting for them to join…</div>
+          <button class="secondary" id="friend-share">Share link</button>
+        </div>
+        <div class="vs"><i></i>OR<i></i></div>
+        <label class="field label">JOIN A FRIEND'S CODE
+          <input id="friend-input" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD" />
+        </label>
+        <button class="primary" id="friend-join">Join</button>
+        <div class="grow"></div>
+      </section>
+    </main>
+    <div id="toast" hidden></div>
+    <script type="module" src="/src/online/main.ts"></script>
+  </body>
+</html>

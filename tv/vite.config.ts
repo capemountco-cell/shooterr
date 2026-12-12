@@ -28,5 +28,9 @@ export default defineConfig({
     proxy: { "/ws": { target: relay, ws: true } },
   },
   preview: { host: true, port: 4173 },
-  build: { chunkSizeWarningLimit: 900 },
+  build: {
+    chunkSizeWarningLimit: 900,
+    // index.html = the TV; online.html = phone-only online play
+    rollupOptions: { input: { main: "index.html", online: "online.html" } },
+  },
 });

@@ -88,3 +88,5 @@ kbd { background: #ffffff20; border-radius: 4px; padding: 0 0.4em; font-family: 
 
 #debug { position: fixed; right: 1vw; bottom: 1vh; margin: 0; padding: 10px 12px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #000c; color: #9f9; border-radius: 6px; display: none; white-space: pre; z-index: 10; }
 #debug.on { display: block; }
+
+#online-link { color: #ffb020; }

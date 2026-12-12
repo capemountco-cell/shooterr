@@ -57,7 +57,31 @@ export interface ShotEvent {
   killed: boolean;
   blockDestroyed: boolean;
   dodged: boolean; // defender was peeking and got missed -> bonus bullet
+  normal: THREE.Vector3;
+  block: number; // index of the cover block hit, or -1
 }
+
+/** Compact authoritative state the online host streams to the other device. */
+export interface Snapshot {
+  ph: Phase;
+  pt: number;
+  r: number;
+  sh: Slot;
+  am: number;
+  ta: number;
+  w: Slot | null;
+  // per player: hp, rounds, bonus, held(0/1), aiming(0/1), aimX, aimY
+  ps: [number, number, number, number, number, number, number][];
+  cv: number[][]; // cover block hp, per side
+}
+
+export type Look = "rivet" | "magpie" | "unit7";
+export interface Profile {
+  name: string;
+  look: Look;
+  color: string;
+}
+export const LOOK_ART: Record<Look, string> = { rivet: "portrait-a", magpie: "portrait-b", unit7: "portrait-bot" };
 
 export interface GameEvents {
   onShot?: (e: ShotEvent) => void;
@@ -80,6 +104,10 @@ export class Game {
   lastShotAt = -10;
   paused = false;
   winner: Slot | null = null;
+  /** Online guest: state comes from the host's snapshots; nothing is simulated here. */
+  replica = false;
+  /** Player whose input is predicted locally on a replica (never overwritten by snapshots). */
+  localSlot: Slot | null = null;
   bot: Bot | null = null;
   players: [Player, Player];
   readonly events: GameEvents = {};
@@ -118,6 +146,26 @@ export class Game {
       rounds: 0,
     });
     this.bot = mode === "bot" ? new Bot(difficulty) : null;
+    this.round = 1;
+    this.firstShooter = 0;
+    this.winner = null;
+    this.startRound();
+  }
+
+  /** Online 1v1: both sides bring their own avatar. The host simulates; a replica only mirrors. */
+  startOnline(profiles: [Profile, Profile]) {
+    this.mode = "1v1";
+    this.bot = null;
+    profiles.forEach((p, i) => {
+      this.world.setLook(i as Slot, p.look);
+      Object.assign(this.players[i]!, {
+        name: p.name.toUpperCase(),
+        color: p.color,
+        portrait: `${import.meta.env.BASE_URL}art/${LOOK_ART[p.look]}.webp`,
+        isBot: false,
+        rounds: 0,
+      });
+    });
     this.round = 1;
     this.firstShooter = 0;
     this.winner = null;
@@ -172,7 +220,7 @@ export class Game {
     const sh = this.players[this.shooter];
     const df = this.players[this.defender];
 
-    if (this.bot && this.phase !== "lobby") this.bot.update(dt, this, this.players[1]);
+    if (this.bot && this.phase !== "lobby" && !this.replica) this.bot.update(dt, this, this.players[1]);
 
     // input -> aim angles (humans); the bot writes yaw/pitch itself
     for (const p of this.players) {
@@ -182,7 +230,8 @@ export class Game {
       p.pitch = p.aimY * PITCH_RANGE + Math.sin(this.time * 1.9 + p.slot * 2) * sway * 0.8;
     }
 
-    switch (this.phase) {
+    if (this.replica) this.replicaStep();
+    else switch (this.phase) {
       case "roundIntro":
         if (this.phaseT > ROUND_INTRO_TIME) this.startTurn();
         break;
@@ -237,6 +286,89 @@ export class Game {
       p.exposure = want ? Math.min(1, p.exposure + dt * speed) : Math.max(0, p.exposure - dt * speed);
       this.world.chars[p.slot].exposure = p.exposure;
     }
+  }
+
+  private aimTarget: [number, number][] = [
+    [0, 0],
+    [0, 0],
+  ];
+
+  private replicaStep() {
+    // snapshots arrive ~12 times a second: glide the other player's aim between them
+    for (const p of this.players) {
+      if (p.slot === this.localSlot) continue;
+      const [tx, ty] = this.aimTarget[p.slot]!;
+      p.aimX += (tx - p.aimX) * 0.35;
+      p.aimY += (ty - p.aimY) * 0.35;
+    }
+    if (this.phase === "turn") this.timeLeft = Math.max(0, TURN_TIME - this.phaseT);
+    // predict the local shooter's peek so it responds instantly; the host decides the shot
+    const me = this.localSlot !== null ? this.players[this.localSlot] : null;
+    if (me && me.slot === this.shooter && this.phase === "turn") {
+      if (me.held && !me.aiming && this.ammo > 0 && this.time - this.lastShotAt > REPEEK_COOLDOWN) {
+        me.aiming = true;
+        me.aimStart = this.time;
+      } else if (!me.held && me.aiming) me.aiming = false;
+    } else if (me) me.aiming = false;
+  }
+
+  snapshot(): Snapshot {
+    return {
+      ph: this.phase,
+      pt: +this.phaseT.toFixed(3),
+      r: this.round,
+      sh: this.shooter,
+      am: this.ammo,
+      ta: this.turnAmmo,
+      w: this.winner,
+      ps: this.players.map((p) => [p.hp, p.rounds, p.bonus, p.held ? 1 : 0, p.aiming ? 1 : 0, +p.aimX.toFixed(3), +p.aimY.toFixed(3)]),
+      cv: this.world.covers.map((c) => c.blocks.map((b) => b.hp)),
+    };
+  }
+
+  applySnapshot(s: Snapshot) {
+    if (s.ph !== this.phase) {
+      this.phase = s.ph;
+      this.phaseT = s.pt;
+      this.events.onPhase?.(s.ph);
+    } else if (Math.abs(this.phaseT - s.pt) > 0.15) this.phaseT = s.pt;
+    this.round = s.r;
+    this.shooter = s.sh;
+    this.ammo = s.am;
+    this.turnAmmo = s.ta;
+    this.winner = s.w;
+    s.ps.forEach((v, i) => {
+      const p = this.players[i]!;
+      const ch = this.world.chars[i]!;
+      const [hp, rounds, bonus, held, aiming, ax, ay] = v;
+      if (hp <= 0 && p.hp > 0) ch.die();
+      else if (hp > 0 && p.hp <= 0) ch.revive();
+      p.hp = hp;
+      p.rounds = rounds;
+      p.bonus = bonus;
+      if (i === this.localSlot) return;
+      p.held = held === 1;
+      if (aiming === 1 && !p.aiming) p.aimStart = this.time;
+      p.aiming = aiming === 1;
+      this.aimTarget[i] = [ax, ay];
+    });
+    s.cv.forEach((hps, side) => this.world.covers[side]?.sync(hps));
+  }
+
+  /** Replica: show a shot the host fired (HP and cover state follow in the next snapshot). */
+  applyShot(e: ShotEvent) {
+    this.lastShotAt = this.time;
+    if (e.kind === "head" || e.kind === "body") {
+      this.world.chars[1 - e.shooter]!.hit();
+      this.fx.burst(e.point, e.normal, 6, 0xd23a2a);
+    } else if (e.kind === "cover") {
+      this.fx.burst(e.point, e.normal, e.blockDestroyed ? 16 : 6, 0x8f8b84);
+      this.fx.impact(e.point, e.normal);
+    }
+    if (e.dodged) this.events.onBonus?.((1 - e.shooter) as Slot);
+    const muzzle = this.world.chars[e.shooter].muzzle.getWorldPosition(new THREE.Vector3());
+    this.fx.shot(muzzle, e.point);
+    this.events.onShot?.(e);
   }
 
   private endRound() {
@@ -298,6 +430,7 @@ export class Game {
     let damage = 0;
     let killed = false;
     let blockDestroyed = false;
+    let block = -1;
     if (t.kind === "head" || t.kind === "body") {
       damage = t.kind === "head" ? DMG_HEAD : DMG_BODY;
       df.hp = Math.max(0, df.hp - damage);
@@ -309,6 +442,7 @@ export class Game {
       }
     } else if (t.kind === "cover" && t.object) {
       const cover = this.world.covers[this.defender];
+      block = cover.blocks.indexOf(t.object.userData["ref"]);
       blockDestroyed = cover.damage(t.object.userData["ref"]);
       this.fx.burst(t.point, t.normal, blockDestroyed ? 16 : 6, 0x8f8b84);
       this.fx.impact(t.point, t.normal);
@@ -320,7 +454,7 @@ export class Game {
     }
     const muzzle = this.world.chars[slot].muzzle.getWorldPosition(new THREE.Vector3());
     this.fx.shot(muzzle, t.point);
-    this.events.onShot?.({ shooter: slot, kind: t.kind, damage, point: t.point, killed, blockDestroyed, dodged });
+    this.events.onShot?.({ shooter: slot, kind: t.kind, damage, point: t.point, killed, blockDestroyed, dodged, normal: t.normal, block });
     if (killed) this.setPhase("post");
   }
 }
