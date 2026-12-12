@@ -3,6 +3,9 @@ import { RelayClient, relayUrl } from "../../shared/relay-client.ts";
 import { RealtimeCtrl, useRealtime } from "../../shared/rt-transport.ts";
 import type { CtrlMsg, CtrlToServer, CtrlView, ServerToCtrl, Slot } from "../../shared/protocol.ts";
 import { MotionAim } from "./motion.ts";
+import { preventZoom } from "../../shared/no-zoom.ts";
+
+preventZoom();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const screens = ["join", "lobby", "game", "over"] as const;

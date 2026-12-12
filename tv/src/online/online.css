@@ -30,6 +30,7 @@ body.online {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+body.online * { touch-action: manipulation; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 [hidden] { display: none !important; }
 

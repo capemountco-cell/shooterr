@@ -21,6 +21,9 @@ import { MotionAim } from "../../../controller/src/motion.ts";
 import { Matchmaker } from "./matchmaker.ts";
 import { MatchLink } from "./link.ts";
 import { COLORS, LOOKS, cleanName, cleanProfile, loadProfile, lookLabel, portrait, saveProfile } from "./profile.ts";
+import { preventZoom } from "../../../shared/no-zoom.ts";
+
+preventZoom();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
