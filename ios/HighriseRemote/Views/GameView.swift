@@ -49,7 +49,9 @@ struct GameView: View {
                 .frame(height: 140)
                 .opacity(view.role == .shoot ? 1 : 0)
 
-            if model.raiseActive {
+            if model.gunActive {
+                GunPad(role: view.role)
+            } else if model.raiseActive {
                 RaisePanel(role: view.role)
             } else {
                 FireButton(role: view.role)
@@ -60,7 +62,7 @@ struct GameView: View {
         .contentShape(Rectangle())
         // The whole screen is the trigger: in a pistol grip the index finger lands
         // wherever it lands. Point to peek: touch-down fires. Trigger: press = peek/aim,
-        // lift = fire.
+        // lift = fire. Gun controls use their own FIRE and DUCK buttons instead.
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { v in
@@ -73,7 +75,8 @@ struct GameView: View {
                 .onEnded { _ in
                     touching = false
                     model.release()
-                }
+                },
+            including: model.gunActive ? .subviews : .all
         )
         .background(GeometryReader { g in
             Color.clear
@@ -253,5 +256,116 @@ struct FireButton: View {
             .accessibilityAction { model.press(); model.release() }
         }
         .frame(minHeight: 180)
+    }
+}
+
+/// Gun controls: FIRE (big, fires on touch-down) and DUCK (toggles cover).
+struct GunPad: View {
+    @Environment(ControllerModel.self) private var model
+    let role: Role
+
+    private var fireLabel: String {
+        switch role {
+        case .shoot: return model.firePending ? "AIMING…" : (model.ducked ? "FIRE · STAND UP" : "FIRE")
+        case .hide: return model.ducked ? "IN COVER" : "PEEKING!"
+        case .wait: return "WAIT"
+        }
+    }
+
+    private var fireHint: String {
+        switch role {
+        case .shoot: return "turn the phone to aim"
+        case .hide: return model.ducked ? "their turn · tap PEEK to bait a shot" : "duck before they hit you"
+        case .wait: return ""
+        }
+    }
+
+    private var fill: AnyShapeStyle {
+        switch role {
+        case .shoot:
+            return AnyShapeStyle(RadialGradient(colors: [Theme.shootTop, Theme.shootBottom], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 320))
+        case .hide:
+            return AnyShapeStyle(RadialGradient(colors: [Theme.hideTop, Theme.hideBottom], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 10, endRadius: 320))
+        case .wait:
+            return AnyShapeStyle(Theme.raised)
+        }
+    }
+
+    @State private var fireDown = false
+    @State private var duckDown = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: Theme.radiusFire, style: .continuous).fill(fill)
+                VStack(spacing: 8) {
+                    Text(fireLabel)
+                        .font(.system(size: 34, weight: .black))
+                        .tracking(1.4)
+                        .foregroundStyle(role == .wait ? Theme.muted : .white)
+                        .shadow(color: .black.opacity(0.25), radius: 2, y: 2)
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                    Text(fireHint)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .padding(.horizontal, 16)
+            }
+            .brightness(fireDown && role == .shoot ? 0.18 : 0)
+            .scaleEffect(fireDown && role == .shoot ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.06), value: fireDown)
+            .frame(minHeight: 170)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !fireDown {
+                            fireDown = true
+                            model.fire()
+                        }
+                    }
+                    .onEnded { _ in fireDown = false }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(fireLabel)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.fire() }
+
+            ZStack {
+                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
+                    .fill(model.ducked ? Theme.ok.opacity(0.85) : Theme.raised)
+                RoundedRectangle(cornerRadius: Theme.radiusCard, style: .continuous)
+                    .stroke(Theme.stroke, lineWidth: 2)
+                Text(duckLabel)
+                    .font(.system(size: 24, weight: .black))
+                    .tracking(1.2)
+                    .foregroundStyle(role == .wait ? Theme.muted : Theme.ink)
+            }
+            .scaleEffect(duckDown ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.06), value: duckDown)
+            .frame(height: 96)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !duckDown {
+                            duckDown = true
+                            model.toggleDuck()
+                        }
+                    }
+                    .onEnded { _ in duckDown = false }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(duckLabel)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.toggleDuck() }
+        }
+    }
+
+    private var duckLabel: String {
+        if role == .wait { return "DUCK" }
+        if model.ducked { return role == .shoot ? "STAND UP" : "PEEK" }
+        return "DUCK"
     }
 }

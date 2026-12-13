@@ -71,10 +71,53 @@ struct AimIntegrator {
         pitch = 0
     }
 
+    /// Stops the aim piling up past the edge of the window. Without this, turning 40°
+    /// past the edge leaves the crosshair pinned there until you turn all 40° back;
+    /// with it, reversing direction moves the aim straight away, like a mouse at the
+    /// edge of a screen. Also soaks up gyro drift.
+    mutating func limit(sensitivity k: Double) {
+        let s = max(k, 0.01)
+        yaw = min(max(yaw, -Self.yawRange / s), Self.yawRange / s)
+        pitch = min(max(pitch, -Self.pitchRange / s), Self.pitchRange / s)
+    }
+
     /// Aim offset; +x right, +y up. Not clamped.
     func offset(sensitivity k: Double) -> AimPoint {
         // turning left is a positive rotation about "up", so negate for +x = right
         AimPoint(x: -yaw / Self.yawRange * k, y: pitch / Self.pitchRange * k)
+    }
+}
+
+/// Light low-pass on the aim so hand tremor in a one-handed grip doesn't shake the
+/// crosshair. Fast moves still come through: the filter speeds up with the speed of
+/// the move (a "1€ filter", simplified).
+struct AimSmoother {
+    /// Time constant when the hand is still, seconds.
+    static let slowTau = 0.06
+    /// Speed (full-scale units per second) at which smoothing is all but gone.
+    static let fastSpeed = 3.0
+
+    private(set) var value = AimPoint.zero
+    private var primed = false
+
+    mutating func update(_ target: AimPoint, dt rawDt: Double) -> AimPoint {
+        let dt = min(max(rawDt, 0), 0.1)
+        guard primed, dt > 0 else {
+            primed = true
+            value = target
+            return value
+        }
+        let dx = target.x - value.x, dy = target.y - value.y
+        let speed = (dx * dx + dy * dy).squareRoot() / dt
+        let tau = Self.slowTau / (1 + speed / Self.fastSpeed * 4)
+        let a = 1 - exp(-dt / tau)
+        value = AimPoint(x: value.x + dx * a, y: value.y + dy * a)
+        return value
+    }
+
+    mutating func reset() {
+        primed = false
+        value = .zero
     }
 }
 

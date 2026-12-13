@@ -29,10 +29,14 @@ struct Store {
         nonmutating set { defaults.set(newValue, forKey: "hh.sens") }
     }
 
-    /// Point to peek (true) or the whole-screen trigger (false, default).
-    var raiseMode: Bool {
-        get { defaults.object(forKey: "hh.point.on") as? Bool ?? false }
-        nonmutating set { defaults.set(newValue, forKey: "hh.point.on") }
+    /// Which controls the phone uses. Gun (fire + duck buttons, motion aim) by default.
+    /// Older installs that chose point-to-peek keep it.
+    var controls: ControlMode {
+        get {
+            if let raw = defaults.string(forKey: "hh.controls"), let m = ControlMode(rawValue: raw) { return m }
+            return defaults.object(forKey: "hh.point.on") as? Bool == true ? .point : .gun
+        }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: "hh.controls") }
     }
 
     var duckAngle: Double {

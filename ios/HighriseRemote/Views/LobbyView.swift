@@ -58,12 +58,17 @@ struct LobbyView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Controls").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
-                        Picker("Controls", selection: $model.raiseMode) {
-                            Text("Trigger").tag(false)
-                            Text("Point to peek").tag(true)
+                        Picker("Controls", selection: $model.controls) {
+                            ForEach(ControlMode.allCases) { m in
+                                Text(m.label).tag(m)
+                            }
                         }
                         .pickerStyle(.segmented)
-                        if model.raiseMode {
+                        if model.controls == .gun {
+                            Text("Hold your phone like a gun, top edge pointed at the TV. Turn and tilt it to aim: left, right, up and down. Tap FIRE to shoot. Tap DUCK to stop shooting and take cover; FIRE stands you back up. On their turn, PEEK to bait a shot.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        } else if model.raiseMode {
                             Text(model.motionOn
                                 ? "Hold your phone like a pistol, top edge pointed at the TV, to stand up and aim. Point it at the floor to duck. Tap the screen to fire."
                                 : "No motion sensor found, so the trigger is used.")
@@ -108,13 +113,15 @@ struct LobbyView: View {
                             .accessibilityLabel("Aim sensitivity")
                         AimPadView(aim: model.aim, active: true)
                             .frame(height: 90)
-                        Text("Tilt to try it. Aim recentres every time you press.")
+                        Text(model.controls == .gun ? "Turn the phone to try it. Aim starts centred each turn and stops at the edges." : "Tilt to try it. Aim recentres every time you press.")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                     }
                 }
 
-                Text(model.raiseMode
+                Text(model.controls == .gun
+                    ? "Turn the phone to aim, tap FIRE to shoot, DUCK to take cover. 3 shots, 5 seconds. Peek while they shoot and dodge to earn bonus bullets."
+                    : model.raiseMode
                     ? "Point the phone to peek and aim, point it down to duck, tap to fire. 3 shots, 5 seconds. Peek while they shoot and dodge to earn bonus bullets."
                     : "Press anywhere to peek. While shooting, aim by turning the phone or dragging your finger, lift to fire. 3 shots, 5 seconds. Dodge shots while peeking to earn bonus bullets.")
                     .font(.system(size: 13))

@@ -17,11 +17,16 @@ final class ControllerModel {
         }
     }
 
+    /// Gun (default): turn the phone to aim, FIRE shoots, DUCK takes cover.
+    /// Trigger: press anywhere to peek/aim, lift to fire.
     /// Point to peek: barrel level = up and aiming, pointed at the floor = ducked, tap to fire.
-    /// Off (default): the trigger, press anywhere to peek/aim and lift to fire.
-    var raiseMode: Bool {
-        didSet { store.raiseMode = raiseMode }
+    var controls: ControlMode {
+        didSet {
+            store.controls = controls
+            if oldValue != controls { resetPad() }
+        }
     }
+    var raiseMode: Bool { controls == .point }
     var duckAngle: Double {
         didSet {
             store.duckAngle = duckAngle
@@ -41,6 +46,10 @@ final class ControllerModel {
     private(set) var held = false
     private(set) var aim = AimPoint.zero
     private(set) var motionOn = false
+    /// Gun controls: taking cover (DUCK) rather than standing and aiming.
+    private(set) var ducked = true
+    /// Gun controls: a FIRE tap is waiting for the aim to settle.
+    private(set) var firePending = false
 
     @ObservationIgnored private var drag = AimPoint.zero
     @ObservationIgnored private var stance = StanceDetector()
@@ -55,13 +64,14 @@ final class ControllerModel {
     let motion = MotionAim()
     let haptics = Haptics()
     @ObservationIgnored private var lastRole: Role?
+    @ObservationIgnored private var gun = GunTrigger()
 
     init(store: Store = Store()) {
         self.store = store
         name = store.name
         sensitivity = store.sensitivity
         motion.sensitivity = store.sensitivity
-        raiseMode = store.raiseMode
+        controls = store.controls
         duckAngle = store.duckAngle
         stance = StanceDetector(duckAt: store.duckAngle)
         if let last = store.lastRoom, Date().timeIntervalSince(last.at) < 3 * 3600 {
@@ -137,7 +147,51 @@ final class ControllerModel {
     // MARK: fire button
 
     /// Raise-to-peek is in effect: chosen, and the motion sensors are running.
-    var raiseActive: Bool { raiseMode && motion.state == .on }
+    var raiseActive: Bool { controls == .point && motion.state == .on }
+
+    /// Gun controls are in effect. They work without a gyroscope too (aim stays centred).
+    var gunActive: Bool { controls == .gun }
+
+    /// Gun: FIRE. Shoots on touch-down; if you're ducked it stands you up and shoots
+    /// as soon as the TV will take the shot.
+    func fire() {
+        guard gunActive, isJoined, view?.screen == .game, view?.role == .shoot else { return }
+        if ducked {
+            ducked = false
+            haptics.press()
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if gun.pull(now: now) { shoot() } else { firePending = true }
+    }
+
+    /// Gun: DUCK toggles cover. Ducking never fires and drops a queued shot.
+    func toggleDuck() {
+        guard gunActive, isJoined, view?.screen == .game, view?.role != .wait else { return }
+        ducked.toggle()
+        if ducked {
+            gun.cancel()
+            firePending = false
+        }
+        haptics.tap()
+    }
+
+    private func shoot() {
+        firePending = false
+        held = false
+        quiet = false
+        haptics.fire()
+        sendInput(force: true) // this release is the shot, along this sample's aim
+    }
+
+    private func resetPad() {
+        if held { release(send: false) }
+        held = false
+        gun = GunTrigger()
+        firePending = false
+        ducked = true
+        drag = .zero
+        motion.recenter()
+    }
 
     /// Raise mode: a tap anywhere fires while you're up and aiming.
     func tapFire() {
@@ -150,6 +204,7 @@ final class ControllerModel {
     }
 
     func press() {
+        if gunActive { return }
         if raiseActive {
             tapFire()
             return
@@ -164,13 +219,13 @@ final class ControllerModel {
     }
 
     func dragged(dx: Double, dy: Double, width: Double) {
-        guard held, !raiseActive else { return }
+        guard held, !raiseActive, !gunActive else { return }
         drag = Aim.drag(dx: dx, dy: dy, width: width)
     }
 
     func release(send: Bool = true) {
         guard held else { return }
-        if raiseActive && send { return } // raise mode: lowering the phone or a tap lets go
+        if (raiseActive || gunActive) && send { return } // a tap, DUCK or lowering the phone lets go
         held = false
         if send {
             if view?.role == .shoot { haptics.fire() }
@@ -183,7 +238,7 @@ final class ControllerModel {
     /// App went to the background: let go of the button, reconnect on return.
     func scenePhaseChanged(active: Bool) {
         if !active {
-            if raiseActive && held {
+            if (raiseActive || gunActive) && held {
                 held = false
                 quiet = true
                 sendInput(force: true)
@@ -217,11 +272,13 @@ final class ControllerModel {
         }
         let role = s.view?.role
         if role != lastRole {
-            if role == .wait && held { release() }
+            if role == .wait && held && !gunActive { release() }
+            if gunActive { roleChanged(to: role) }
             lastRole = role
         }
         motionOn = motion.state == .on
         updateStance(role: role, now: now)
+        if gunActive { updateGun(role: role, now: now) }
         let a = Aim.combine(motion.offset, drag)
         if a != aim { aim = a }
         if s.isJoined && s.connected { sendInput(force: false) }
@@ -250,6 +307,42 @@ final class ControllerModel {
             quiet = !stance.raised // lowering ducks, it never fires
             sendInput(force: true)
         }
+    }
+
+    /// Gun: your turn to shoot starts standing with the aim dead centre on the enemy;
+    /// their turn starts in cover.
+    private func roleChanged(to role: Role?) {
+        gun.cancel()
+        firePending = false
+        switch role {
+        case .shoot:
+            ducked = false
+            motion.recenter()
+        case .hide, .wait, nil:
+            ducked = true
+        }
+    }
+
+    private func updateGun(role: Role?, now: Double) {
+        let playing = view?.screen == .game && role != nil && role != .wait
+        if !playing {
+            if held {
+                held = false
+                quiet = true
+                sendInput(force: true)
+            }
+            gun.setUp(false, now: now)
+            return
+        }
+        let want = gun.wantsUp(standing: !ducked, now: now)
+        if want != held {
+            held = want
+            quiet = !want // ducking never fires
+            sendInput(force: true)
+        }
+        gun.setUp(held, now: now)
+        if held && role == .shoot && gun.poll(now: now) { shoot() }
+        if firePending != gun.pending { firePending = gun.pending }
     }
 
     private func sendInput(force: Bool) {

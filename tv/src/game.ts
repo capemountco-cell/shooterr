@@ -17,6 +17,8 @@ export const MIN_AIM_TIME = 0.15; // must be peeked this long before a release f
 export const REPEEK_COOLDOWN = 0.22;
 export const YAW_RANGE = THREE.MathUtils.degToRad(12);
 export const PITCH_RANGE = THREE.MathUtils.degToRad(6);
+/** Phones send ~30 aim samples a second; glide between them over this long (s). */
+const AIM_GLIDE = 0.045;
 
 const INTRO_TIME = 1.4;
 const ROUND_INTRO_TIME = 2.0;
@@ -44,6 +46,9 @@ export interface Player {
   aimX: number;
   aimY: number;
   // derived
+  /** smoothed aim the scope and shots use */
+  sx?: number;
+  sy?: number;
   exposure: number;
   aiming: boolean;
   aimStart: number;
@@ -228,8 +233,15 @@ export class Game {
     for (const p of this.players) {
       if (p.isBot) continue;
       const sway = p.aiming ? 0.0035 : 0;
-      p.yaw = -p.aimX * YAW_RANGE + Math.sin(this.time * 1.3 + p.slot) * sway;
-      p.pitch = p.aimY * PITCH_RANGE + Math.sin(this.time * 1.9 + p.slot * 2) * sway * 0.8;
+      // glide between phone samples so the scope pans smoothly; a release (the shot)
+      // snaps to the phone's last sample so the bullet goes exactly where it said
+      const k = p.held ? 1 - Math.exp(-dt / AIM_GLIDE) : 1;
+      const sx = p.sx ?? p.aimX;
+      const sy = p.sy ?? p.aimY;
+      p.sx = sx + (p.aimX - sx) * k;
+      p.sy = sy + (p.aimY - sy) * k;
+      p.yaw = -p.sx * YAW_RANGE + Math.sin(this.time * 1.3 + p.slot) * sway;
+      p.pitch = p.sy * PITCH_RANGE + Math.sin(this.time * 1.9 + p.slot * 2) * sway * 0.8;
     }
 
     if (this.replica) this.replicaStep();

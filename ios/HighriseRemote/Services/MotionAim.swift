@@ -9,6 +9,8 @@ final class MotionAim {
 
     private let manager = CMMotionManager()
     private var integrator = AimIntegrator()
+    private var smoother = AimSmoother()
+    private var smoothed = AimPoint.zero
     private var lastTimestamp: TimeInterval?
     private(set) var state: State = .off
     private(set) var gotSample = false
@@ -44,15 +46,19 @@ final class MotionAim {
         let rate = Vec3(x: m.rotationRate.x * deg, y: m.rotationRate.y * deg, z: m.rotationRate.z * deg)
         let up = Vec3(x: -m.gravity.x, y: -m.gravity.y, z: -m.gravity.z)
         integrator.integrate(rate: rate, up: up, dt: dt)
+        integrator.limit(sensitivity: sensitivity)
+        smoothed = smoother.update(integrator.offset(sensitivity: sensitivity), dt: dt)
         self.up = up
         gotSample = true
     }
 
     func recenter() {
         integrator.recenter()
+        smoother.reset()
+        smoothed = .zero
     }
 
     var offset: AimPoint {
-        state == .on ? integrator.offset(sensitivity: sensitivity) : .zero
+        state == .on ? smoothed : .zero
     }
 }

@@ -258,3 +258,95 @@ final class GripAimTests: XCTestCase {
         XCTAssertEqual(pitch(rate: Vec3(x: 7, y: 0, z: 0), up: Vec3(x: 0, y: 1, z: 0)), 0.5, accuracy: 0.01)
     }
 }
+
+final class GunControlTests: XCTestCase {
+    private let upright = Vec3(x: 0, y: 1, z: 0)
+
+    func testAimStopsAtTheEdgeAndComesStraightBack() {
+        var a = AimIntegrator()
+        // turn 60° right: way past the 22° window
+        for _ in 0..<100 {
+            a.integrate(rate: Vec3(x: 0, y: -60, z: 0), up: upright, dt: 0.01)
+            a.limit(sensitivity: 1)
+        }
+        XCTAssertEqual(a.offset(sensitivity: 1).x, 1, accuracy: 0.001)
+        // turning back 11° moves the aim halfway back at once, not after 38° of nothing
+        for _ in 0..<100 {
+            a.integrate(rate: Vec3(x: 0, y: 11, z: 0), up: upright, dt: 0.01)
+            a.limit(sensitivity: 1)
+        }
+        XCTAssertEqual(a.offset(sensitivity: 1).x, 0.5, accuracy: 0.001)
+    }
+
+    func testLimitFollowsSensitivity() {
+        var a = AimIntegrator()
+        a.integrate(rate: Vec3(x: 100, y: 0, z: 0), up: upright, dt: 0.1)
+        a.limit(sensitivity: 2)
+        XCTAssertEqual(a.offset(sensitivity: 2).y, 1, accuracy: 0.001)
+        XCTAssertEqual(a.pitch, 7, accuracy: 0.001)
+    }
+
+    func testSmootherSettlesAndFollowsFastMoves() {
+        var s = AimSmoother()
+        XCTAssertEqual(s.update(.zero, dt: 0.01), .zero)
+        // a tiny tremor is damped
+        let small = s.update(AimPoint(x: 0.01, y: 0), dt: 0.01)
+        XCTAssertLessThan(small.x, 0.01)
+        XCTAssertGreaterThan(small.x, 0)
+        // a fast sweep is followed closely
+        var t = AimPoint.zero
+        for i in 1...10 { t = s.update(AimPoint(x: Double(i) * 0.05, y: 0), dt: 0.01) }
+        XCTAssertEqual(t.x, 0.5, accuracy: 0.08)
+        // and it settles on the target
+        for _ in 0..<100 { t = s.update(AimPoint(x: 0.5, y: -0.2), dt: 0.01) }
+        XCTAssertEqual(t.x, 0.5, accuracy: 0.001)
+        XCTAssertEqual(t.y, -0.2, accuracy: 0.001)
+    }
+
+    func testFireWaitsForTheAimThenShoots() {
+        var g = GunTrigger()
+        g.setUp(true, now: 0)
+        XCTAssertFalse(g.pull(now: 0.05)) // too soon: the TV would drop it
+        XCTAssertTrue(g.pending)
+        XCTAssertFalse(g.poll(now: 0.1))
+        XCTAssertTrue(g.poll(now: 0.25))
+        XCTAssertFalse(g.pending)
+        // stays down through the TV's re-peek cooldown
+        XCTAssertFalse(g.wantsUp(standing: true, now: 0.4))
+        XCTAssertTrue(g.wantsUp(standing: true, now: 0.6))
+    }
+
+    func testFireWhenAimedShootsAtOnce() {
+        var g = GunTrigger()
+        g.setUp(true, now: 0)
+        g.setUp(true, now: 1) // still up: keeps the first time
+        XCTAssertTrue(g.pull(now: 1))
+    }
+
+    func testFireWhileDuckedQueuesUntilUp() {
+        var g = GunTrigger()
+        XCTAssertFalse(g.pull(now: 0))
+        g.setUp(true, now: 0.1)
+        XCTAssertFalse(g.poll(now: 0.2))
+        XCTAssertTrue(g.poll(now: 0.35))
+    }
+
+    func testDuckDropsAQueuedShot() {
+        var g = GunTrigger()
+        g.setUp(true, now: 0)
+        _ = g.pull(now: 0.01)
+        g.cancel()
+        g.setUp(false, now: 0.05)
+        XCTAssertFalse(g.poll(now: 1))
+    }
+
+    func testControlsDefaultToGunAndKeepOldChoice() {
+        let d = UserDefaults(suiteName: "gun-test-\(UUID().uuidString)")!
+        let store = Store(d)
+        XCTAssertEqual(store.controls, .gun)
+        d.set(true, forKey: "hh.point.on")
+        XCTAssertEqual(store.controls, .point)
+        store.controls = .trigger
+        XCTAssertEqual(store.controls, .trigger)
+    }
+}
